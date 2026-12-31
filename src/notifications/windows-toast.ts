@@ -52,8 +52,8 @@ if (-not $shown) {
   await new Promise<void>((resolve, reject) => {
     const child = spawn(
       "powershell.exe",
-      ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
-      { windowsHide: true }
+      ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-Command", script],
+      { windowsHide: true, stdio: "ignore" }
     );
     const timer = setTimeout(() => {
       child.kill();

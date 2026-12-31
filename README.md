@@ -156,7 +156,7 @@ ALLOW_GMAIL_SEND=true
 npm run setup:scheduler
 ```
 
-This registers a Task Scheduler job named `PersonalAutomationService` that starts at logon and checks every 2 minutes. If NEXUS crashes, the watchdog starts it again. An intentional Stop from the dashboard or control page stays stopped until you press Start. If Windows denies Task Scheduler registration, use the Startup-folder fallback:
+This registers a Task Scheduler job named `PersonalAutomationService` that starts at logon and checks every 2 minutes without opening a console window. If NEXUS crashes, the watchdog starts it again. An intentional Stop from the dashboard or control page stays stopped until you press Start. If Windows denies Task Scheduler registration, use the Startup-folder fallback:
 
 ```powershell
 npm run setup:startup
