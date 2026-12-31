@@ -9,6 +9,7 @@
   },
   "scripts": {
     "build": "tsc",
+    "build:vercel": "node scripts/build-vercel.mjs",
     "typecheck": "tsc --noEmit",
     "dev": "tsx src/index.ts start",
     "start": "tsx src/index.ts start",

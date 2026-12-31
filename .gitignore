@@ -6,7 +6,11 @@
 # Dependencies and build
 node_modules/
 dist/
+public/
 coverage/
+
+# Vercel local project link
+.vercel/
 
 # Runtime data
 data/*

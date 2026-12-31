@@ -1,0 +1,17 @@
+.env
+.env.*
+data
+logs
+node_modules
+dist
+credentials.json
+token.json
+gmail-oauth-token.json
+client_secret*.json
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+.n8n
+tests
+coverage

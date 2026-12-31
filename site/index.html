@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NEXUS // Personal Automation</title>
+  <meta name="description" content="NEXUS is a local automation command center. The live dashboard stays on the owner's machine." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">NX</div>
+      <div>
+        <div class="wordmark">NEXUS</div>
+        <div class="tagline">Automation OS</div>
+      </div>
+    </div>
+    <a class="ghost" href="https://github.com/Mehul0908/Nexus---My-personal-slave-">Source</a>
+  </header>
+
+  <main>
+    <p class="kicker">Local command center</p>
+    <h1>The live system stays on the machine that owns the mail.</h1>
+    <p class="lede">NEXUS triages Gmail, drafts replies, tracks jobs, and waits for approval before anything is sent. This public page is only the front door. The working dashboard is served locally.</p>
+
+    <div class="actions">
+      <a class="primary" href="http://127.0.0.1:8787">Open local dashboard</a>
+      <a class="ghost" href="https://github.com/Mehul0908/Nexus---My-personal-slave-">View repository</a>
+    </div>
+
+    <section class="grid" aria-label="What stays local">
+      <article>
+        <h2>Mail and drafts</h2>
+        <p>Gmail polling, classification, and reply drafts run on the local service. Full message bodies stay off this site.</p>
+      </article>
+      <article>
+        <h2>Approvals</h2>
+        <p>Sending mail and submitting job applications remain gated. This page cannot approve, send, or submit anything.</p>
+      </article>
+      <article>
+        <h2>Private data</h2>
+        <p>SQLite records, OAuth tokens, and API keys are not deployed here. There is no public copy of the command center.</p>
+      </article>
+    </section>
+  </main>
+
+  <footer>
+    <span>NEXUS</span>
+    <span>Local only · 127.0.0.1:8787</span>
+  </footer>
+</body>
+</html>
