@@ -48,7 +48,10 @@ const envSchema = z.object({
   N8N_PROTOCOL: z.enum(["http", "https"]).default("http"),
   INTERNAL_API_TOKEN: z.string().optional().default(""),
   LOCAL_API_PORT: z.coerce.number().int().positive().default(8787),
-  CONTROL_PORT: z.coerce.number().int().positive().default(8786)
+  CONTROL_PORT: z.coerce.number().int().positive().default(8786),
+  JOB_HUNT_INTERVAL_MINUTES: z.coerce.number().int().positive().max(59).default(5),
+  JOB_HUNT_MAX_AGE_HOURS: z.coerce.number().int().positive().max(168).default(48),
+  JOB_HUNT_MIN_SCORE: z.coerce.number().int().min(0).max(100).default(35)
 });
 
 export type AppConfig = {
@@ -102,6 +105,11 @@ export type AppConfig = {
   };
   controlPort: number;
   databasePath: string;
+  jobHunt: {
+    intervalMinutes: number;
+    maxAgeHours: number;
+    minScore: number;
+  };
 };
 
 let cached: AppConfig | undefined;
@@ -190,7 +198,12 @@ export function loadConfig(options?: { reload?: boolean; envPath?: string }): Ap
       port: env.LOCAL_API_PORT
     },
     controlPort: env.CONTROL_PORT,
-    databasePath: path.join(dataDir, "automation.db")
+    databasePath: path.join(dataDir, "automation.db"),
+    jobHunt: {
+      intervalMinutes: env.JOB_HUNT_INTERVAL_MINUTES,
+      maxAgeHours: env.JOB_HUNT_MAX_AGE_HOURS,
+      minScore: env.JOB_HUNT_MIN_SCORE
+    }
   };
 
   return cached;

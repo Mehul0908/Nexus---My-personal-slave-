@@ -226,6 +226,12 @@ program
     } catch (error) {
       getLogger().error({ err: error }, "Initial productivity cycle failed");
     }
+    try {
+      const { runJobHunt } = await import("./services/job-hunter-service.js");
+      await runJobHunt(config, { pollMail: false, fetchFeeds: true, notify: true });
+    } catch (error) {
+      getLogger().error({ err: error }, "Initial job hunt failed");
+    }
     setIdle();
   });
 

@@ -6,6 +6,7 @@ const PAGES = [
   ["tasks", "Tasks", "check", "Work"],
   ["email", "Email Intelligence", "mail", "Work"],
   ["followups", "Follow-ups", "reply", "Work"],
+  ["hunt", "Job Hunt", "brief", "Work"],
   ["jobs", "Job Tracker", "brief", "Work"],
   ["calendar", "Calendar", "cal", "Work"],
   ["briefing", "Daily Briefing", "book", "Insight"],
@@ -21,6 +22,7 @@ const WORKFLOWS = [
   { id: "productivity_cycle", kind: "Productivity", group: "Productivity actions", title: "Jobs and reminders", run: "productivity", x: 280, y: 72 },
   { id: "followup_scan", kind: "Email", group: "Email actions", title: "Follow-up scan", run: "followup-scan", x: 512, y: 72 },
   { id: "job_tracker_sync", kind: "Jobs", group: "Job actions", title: "Job tracker sync", run: "tracker-sync", x: 280, y: 248 },
+  { id: "job_hunt", kind: "Jobs", group: "Job actions", title: "Latest job hunt", run: "hunt-scan", x: 512, y: 320 },
   { id: "briefing", kind: "AI", group: "AI operations", title: "Daily briefing", run: "briefing", x: 512, y: 248 }
 ];
 
@@ -28,6 +30,7 @@ const WIRES = [
   ["gmail_poll", "productivity_cycle"],
   ["gmail_poll", "followup_scan"],
   ["productivity_cycle", "job_tracker_sync"],
+  ["productivity_cycle", "job_hunt"],
   ["productivity_cycle", "briefing"]
 ];
 
@@ -207,7 +210,7 @@ function setChrome() {
 
 function eventNav(item) {
   if (item.category === "gmail") return "email";
-  if (item.category === "jobs") return "jobs";
+  if (item.category === "jobs") return "hunt";
   if (item.category === "approvals") return "approvals";
   if (item.category === "productivity") return "tasks";
   return "timeline";
@@ -240,6 +243,7 @@ function renderCommand() {
       <button class="btn" data-nav="tasks">Create task</button>
       <button class="btn" data-action="productivity">Run workflow</button>
       <button class="btn" data-action="poll">Check inbox</button>
+      <button class="btn" data-nav="hunt">Latest jobs</button>
       <button class="btn primary" data-action="briefing">Generate briefing</button>
     </div>
     <div class="layout-2">
@@ -523,6 +527,44 @@ function jobItems() {
   return trackerJobs().filter((job) => !q || `${job.title} ${job.company || ""} ${job.notes || ""}`.toLowerCase().includes(q));
 }
 
+function huntJobs() { return (state.data.hunt && state.data.hunt.jobs) || []; }
+
+function ageLabel(minutes, source) {
+  const prefix = String(source || "").includes("alert") ? "alert " : "";
+  if (minutes == null) return "time unknown";
+  if (minutes < 60) return prefix + minutes + " min ago";
+  const hours = Math.round(minutes / 60);
+  if (hours < 48) return prefix + hours + "h ago";
+  return prefix + Math.round(hours / 24) + "d ago";
+}
+
+function renderHunt() {
+  const hunt = state.data.hunt || { jobs: [], lastRunAt: null, intervalMinutes: 5, maxAgeHours: 48 };
+  const jobs = huntJobs();
+  return `
+    <div class="page-head"><div class="page-kicker">Job Hunt</div><h1>Latest jobs for you</h1><p>NEXUS checks your job alerts and public boards every ${esc(hunt.intervalMinutes || 5)} minutes. Only recent posts from the last ${esc(hunt.maxAgeHours || 48)} hours stay here. You apply yourself.</p></div>
+    <div class="metric-rail">
+      ${metric("Ready to review", jobs.length)}
+      ${metric("Last hunt", hunt.lastRunAt ? when(hunt.lastRunAt) : "Not yet")}
+      ${metric("Check every", (hunt.intervalMinutes || 5) + " min")}
+    </div>
+    <div class="row">
+      <button class="btn primary" data-action="hunt-scan">Hunt now</button>
+      <button class="btn" data-nav="jobs">Open tracker</button>
+    </div>
+    <section class="panel">
+      ${jobs.map((job) => `<div class="hunt-item"><span class="hunt-score">${esc(job.score ?? 0)}%</span><div>
+        <strong>${esc(job.title)}</strong>
+        <div class="muted">${esc(job.company || "")}${job.location ? " · " + esc(job.location) : ""} · ${esc(ageLabel(job.ageMinutes, job.source))} · ${esc(job.source || "job")}</div>
+        <div class="row">
+          ${job.applyUrl ? `<a class="btn primary" href="${esc(job.applyUrl)}" target="_blank" rel="noopener noreferrer">Apply</a>` : `<span class="muted">No apply link</span>`}
+          <button class="btn" data-hunt-track="${esc(job.id)}">Save / track</button>
+        </div>
+      </div></div>`).join("") || empty("No fresh jobs yet. Click Hunt now.")}
+    </section>
+    <p class="muted">Public listings credit Remotive, Jobicy, and RemoteOK and link back to the original post.</p>`;
+}
+
 function renderJobs() {
   const tracker = state.data.tracker || { jobs: [], stats: {}, statuses: [], suggestions: [] };
   const analytics = (state.data.trackerAnalytics && state.data.trackerAnalytics.analytics) || {};
@@ -791,6 +833,7 @@ function renderPage() {
     tasks: renderTasks,
     email: renderEmail,
     followups: renderFollowups,
+    hunt: renderHunt,
     jobs: renderJobs,
     calendar: renderCalendar,
     briefing: renderBriefing,
@@ -805,7 +848,7 @@ function renderPage() {
 
 async function refresh() {
   try {
-    const [health, status, emailData, approvals, draftData, summary, reminderData, calendar, jobs, profile, followupData, tracker, trackerAnalytics, briefingHistory, activity, commands] = await Promise.all([
+    const [health, status, emailData, approvals, draftData, summary, reminderData, calendar, jobs, hunt, profile, followupData, tracker, trackerAnalytics, briefingHistory, activity, commands] = await Promise.all([
       api("/health"),
       api("/status"),
       api("/emails"),
@@ -815,6 +858,7 @@ async function refresh() {
       api("/reminders"),
       api("/calendar"),
       api("/jobs"),
+      api("/job-hunter"),
       api("/profile"),
       api("/followups"),
       api("/job-tracker"),
@@ -829,7 +873,7 @@ async function refresh() {
       morning: briefings.find((item) => item.briefingDate === today && item.briefingType === "morning") || null,
       evening: briefings.find((item) => item.briefingDate === today && item.briefingType === "evening") || null
     };
-    state.data = { health, status, emails: emailData, approvals, drafts: draftData, summary, reminders: reminderData, calendar, jobs, profile, followups: followupData, tracker, trackerAnalytics, briefing, activity, commands };
+    state.data = { health, status, emails: emailData, approvals, drafts: draftData, summary, reminders: reminderData, calendar, jobs, hunt, profile, followups: followupData, tracker, trackerAnalytics, briefing, activity, commands };
     state.error = "";
   } catch (error) {
     state.error = error.message;
@@ -873,6 +917,9 @@ async function runAction(action) {
     } else if (action === "followup-scan") {
       const result = await api("/followups/scan", { method: "POST" });
       toast("Follow-up scan: " + result.created + " new, " + result.replied + " replied");
+    } else if (action === "hunt-scan") {
+      const result = await api("/job-hunter/scan", { method: "POST" });
+      toast("Hunt finished: " + result.created + " new jobs");
     } else if (action === "tracker-sync") {
       const result = await api("/job-tracker/sync", { method: "POST" });
       toast("Tracker sync: " + result.imported + " imported, " + result.suggestions + " suggestions, " + result.autoUpdated + " auto-updated");
@@ -1108,7 +1155,7 @@ function bindCanvas() {
 }
 
 document.addEventListener("click", async (event) => {
-  const target = event.target.closest("[data-nav],[data-action],[data-email],[data-email-filter],[data-followup-filter],[data-followup-view],[data-followup-draft],[data-followup-snooze],[data-followup-dismiss],[data-tracker-open],[data-job-view],[data-task-view],[data-cal-view],[data-done],[data-approve],[data-reject],[data-cover],[data-resume],[data-apply],[data-event],[data-approval],[data-workflow],[data-canvas],[data-palette],[data-example],[data-draft],[data-task],[data-cal-event],[data-analytics-range],#paletteBtn,#themeBtn,#collapseBtn,#mobileNavBtn,#notifyBtn,#sidebarScrim");
+  const target = event.target.closest("[data-nav],[data-action],[data-email],[data-email-filter],[data-followup-filter],[data-followup-view],[data-followup-draft],[data-followup-snooze],[data-followup-dismiss],[data-tracker-open],[data-hunt-track],[data-job-view],[data-task-view],[data-cal-view],[data-done],[data-approve],[data-reject],[data-cover],[data-resume],[data-apply],[data-event],[data-approval],[data-workflow],[data-canvas],[data-palette],[data-example],[data-draft],[data-task],[data-cal-event],[data-analytics-range],#paletteBtn,#themeBtn,#collapseBtn,#mobileNavBtn,#notifyBtn,#sidebarScrim");
   if (!target) {
     if (event.target.id === "paletteOverlay") closePalette();
     if (!$("drawer").contains(event.target) && event.target.id !== "notifyBtn") $("drawer").classList.remove("open");
@@ -1173,6 +1220,11 @@ document.addEventListener("click", async (event) => {
       const data = await api("/jobs/apply", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url, jobId: target.dataset.apply }) });
       toast("Form filled. Approval needed before submit: " + data.approvalId);
       await refresh();
+    }
+    if (target.dataset.huntTrack) {
+      state.selectedJob = target.dataset.huntTrack;
+      state.jobDetail = await api("/job-tracker/" + target.dataset.huntTrack);
+      go("jobs");
     }
     if (target.dataset.trackerOpen) {
       state.selectedJob = target.dataset.trackerOpen;

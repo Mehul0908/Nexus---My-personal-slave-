@@ -102,6 +102,20 @@ export function openDatabase(databasePath: string): DatabaseSync {
       .run(8, "008_job_tracker", new Date().toISOString());
   }
 
+  const hunter = database
+    .prepare("SELECT name FROM schema_migrations WHERE name = ?")
+    .get("009_job_hunter") as { name: string } | undefined;
+  if (!hunter) {
+    database.exec(`
+      UPDATE jobs
+      SET posted_at = COALESCE(posted_at, discovered_at, created_at)
+      WHERE posted_at IS NULL;
+    `);
+    database
+      .prepare("INSERT INTO schema_migrations (id, name, applied_at) VALUES (?, ?, ?)")
+      .run(9, "009_job_hunter", new Date().toISOString());
+  }
+
   getLogger().info({ databasePath }, "SQLite database ready");
   return database;
 }
@@ -214,7 +228,8 @@ function migrateJobTracker(database: DatabaseSync): void {
     ["recruiter_email", "TEXT"],
     ["notes", "TEXT"],
     ["next_action", "TEXT"],
-    ["next_action_at", "TEXT"]
+    ["next_action_at", "TEXT"],
+    ["posted_at", "TEXT"]
   ];
   for (const [column, type] of columns) {
     if (!columnExists(database, "jobs", column)) {

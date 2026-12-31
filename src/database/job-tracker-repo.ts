@@ -98,6 +98,7 @@ export function insertTrackerJob(input: {
   notes?: string | null;
   nextAction?: string | null;
   nextActionAt?: string | null;
+  postedAt?: string | null;
 }): JobRecord {
   const id = input.id ?? randomUUID();
   const ts = nowIso();
@@ -106,8 +107,8 @@ export function insertTrackerJob(input: {
       `INSERT INTO jobs (
         id, title, company, url, description, source_email_id, score, score_reasons, status, deadline_at,
         created_at, updated_at, location, work_mode, salary_range, source, discovered_at, applied_at, priority,
-        resume_version, cover_letter, recruiter_name, recruiter_email, notes, next_action, next_action_at
-      ) VALUES (?, ?, ?, ?, ?, ?, NULL, '[]', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        resume_version, cover_letter, recruiter_name, recruiter_email, notes, next_action, next_action_at, posted_at
+      ) VALUES (?, ?, ?, ?, ?, ?, NULL, '[]', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       id,
@@ -133,7 +134,8 @@ export function insertTrackerJob(input: {
       input.recruiterEmail ?? null,
       input.notes ?? null,
       input.nextAction ?? null,
-      input.nextActionAt ?? null
+      input.nextActionAt ?? null,
+      input.postedAt ?? input.discoveredAt ?? ts
     );
   const created = getJob(id);
   if (!created) {

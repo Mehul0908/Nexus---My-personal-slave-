@@ -8,6 +8,7 @@ import { isPaused, recordRuntimeError, setIdle } from "./runtime-status.js";
 import { maybeRunScheduledBriefings } from "./briefing-service.js";
 import { maybeScanFollowups } from "./followup-service.js";
 import { maybeSyncJobTracker } from "./job-tracker-service.js";
+import { maybeRunJobHunt } from "./job-hunter-service.js";
 
 export function startScheduler(config: AppConfig): void {
   const minutes = config.gmail.pollIntervalMinutes;
@@ -56,6 +57,27 @@ export function startScheduler(config: AppConfig): void {
       recordRuntimeError(error instanceof Error ? error.message : String(error));
       getLogger().error({ err: error }, "Scheduled job tracker sync failed");
     }
+    try {
+      await maybeRunJobHunt(config);
+    } catch (error) {
+      recordRuntimeError(error instanceof Error ? error.message : String(error));
+      getLogger().error({ err: error }, "Scheduled job hunt failed");
+    }
+    setIdle();
+  });
+
+  const huntMinutes = config.jobHunt.intervalMinutes;
+  const huntSchedule = huntMinutes >= 1 && huntMinutes <= 59 ? `*/${huntMinutes} * * * *` : "*/5 * * * *";
+  cron.schedule(huntSchedule, async () => {
+    if (isPaused()) {
+      return;
+    }
+    try {
+      await maybeRunJobHunt(config);
+    } catch (error) {
+      recordRuntimeError(error instanceof Error ? error.message : String(error));
+      getLogger().error({ err: error }, "Scheduled job hunt failed");
+    }
     setIdle();
   });
 
@@ -86,6 +108,12 @@ export function startScheduler(config: AppConfig): void {
     } catch (error) {
       recordRuntimeError(error instanceof Error ? error.message : String(error));
       getLogger().error({ err: error }, "Scheduled job tracker sync failed");
+    }
+    try {
+      await maybeRunJobHunt(config);
+    } catch (error) {
+      recordRuntimeError(error instanceof Error ? error.message : String(error));
+      getLogger().error({ err: error }, "Scheduled job hunt failed");
     }
     setIdle();
   });

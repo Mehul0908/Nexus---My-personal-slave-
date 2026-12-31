@@ -113,6 +113,15 @@ export function listRecentEmails(limit = 20): StoredEmail[] {
   return rows.map(mapEmail);
 }
 
+export function listEmailsByCategory(category: EmailCategory, limit = 50): StoredEmail[] {
+  const rows = getDatabase()
+    .prepare(
+      "SELECT * FROM emails WHERE IFNULL(mailbox, 'inbox') = 'inbox' AND category = ? ORDER BY received_at DESC LIMIT ?"
+    )
+    .all(category, limit) as Record<string, unknown>[];
+  return rows.map(mapEmail);
+}
+
 export function searchStoredEmails(options: {
   limit?: number;
   category?: EmailCategory;

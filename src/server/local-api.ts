@@ -69,6 +69,7 @@ import { draftJobDocument } from "../modules/jobs/documents.js";
 import { previewAndFillForm } from "../modules/jobs/apply.js";
 import { createApproval } from "../database/repositories.js";
 import { runProductivityCycle } from "../workflows/productivity-cycle.js";
+import { getJobHuntSnapshot, runJobHunt } from "../services/job-hunter-service.js";
 import { syncGoogleCalendarIcs } from "../services/calendar.js";
 import { getRuntimeStatus, setPaused } from "../services/runtime-status.js";
 import { commandErrorResponse, getCommandHistoryList, handleUserCommand } from "../commands/service.js";
@@ -706,6 +707,15 @@ export function startLocalApi(
       }
       if (req.method === "GET" && url.pathname === "/jobs") {
         sendJson(200, { jobs: listJobs(30) });
+        return;
+      }
+      if (req.method === "GET" && url.pathname === "/job-hunter") {
+        sendJson(200, getJobHuntSnapshot(config));
+        return;
+      }
+      if (req.method === "POST" && url.pathname === "/job-hunter/scan") {
+        const result = await runJobHunt(config, { pollMail: true, fetchFeeds: true, notify: true });
+        sendJson(200, result);
         return;
       }
       if (req.method === "GET" && url.pathname === "/profile") {

@@ -3,7 +3,6 @@ import { listRecentEmails } from "../database/repositories.js";
 import {
   createReminder,
   dueReminders,
-  getJob,
   listJobs,
   listReminders,
   markReminderNotified,
@@ -14,6 +13,7 @@ import { extractDeadline, looksLikeInterviewOrDeadline } from "../services/dates
 import { loadProfile } from "../services/profile.js";
 import { scoreAgainstProfile } from "../modules/jobs/matcher.js";
 import { importDiscoveredJobs } from "../services/job-tracker-service.js";
+import { extractAlertJobsFromMail } from "../services/job-hunter-service.js";
 import { generateDailySummary } from "../services/daily-summary.js";
 import { syncGoogleCalendarIcs, upcomingInterviewEvents } from "../services/calendar.js";
 import { notifyUser } from "../notifications/notifier.js";
@@ -34,30 +34,6 @@ export async function ingestJobsAndAlertsFromMail(): Promise<{ jobs: number; ale
   for (const email of emails) {
     const text = `${email.subject}\n${email.summary ?? ""}\n${email.bodyText ?? email.snippet ?? ""}`;
     if (email.category === "job_opportunities") {
-      const jobId = `email:${email.gmailId}`;
-      const existing = getJob(jobId);
-      upsertJob({
-        title: email.subject,
-        company: email.sender,
-        url: null,
-        description: text.slice(0, 4000),
-        sourceEmailId: email.gmailId,
-        status: existing?.status ?? "SAVED",
-        deadlineAt: existing?.deadlineAt ?? null
-      });
-      if (!existing) {
-        safeEmitAutomationEvent({
-          eventType: "jobs.opportunity.detected",
-          category: "jobs",
-          title: "Job opportunity detected",
-          description: email.subject.slice(0, 160),
-          status: "succeeded",
-          sourceModule: "productivity-cycle",
-          relatedId: jobId,
-          dedupeKey: `jobs.opportunity.detected:${jobId}`,
-          metadata: { company: email.sender, sourceEmailId: email.gmailId }
-        });
-      }
       jobs += 1;
     }
 
@@ -150,6 +126,8 @@ export async function runProductivityCycle(config: AppConfig): Promise<Record<st
   try {
     setActivity("updating_jobs", "Job scores, reminders aur calendar check ho rahe hain");
     const ingested = await ingestJobsAndAlertsFromMail();
+    const hunted = extractAlertJobsFromMail(config);
+    ingested.jobs = hunted.stored.length;
     const scored = rescoreJobs(config);
     let calendarSynced = 0;
     try {

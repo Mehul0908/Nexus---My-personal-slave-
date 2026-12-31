@@ -328,6 +328,20 @@ tr:hover td { background: var(--elevated); }
   text-align: left;
 }
 .feed-item:last-child, .intel-item:last-child { border-bottom: 0; }
+.hunt-item {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+  width: 100%;
+}
+.hunt-item:last-child { border-bottom: 0; }
+.hunt-score {
+  font-family: var(--mono);
+  color: var(--accent);
+  padding-top: 2px;
+}
 .quick { display: flex; flex-wrap: wrap; gap: 8px; }
 .split { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 0; min-height: 560px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
 .list-pane { border-right: 1px solid var(--border); overflow: auto; }

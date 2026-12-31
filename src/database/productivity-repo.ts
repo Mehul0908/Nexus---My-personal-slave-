@@ -53,6 +53,7 @@ export interface JobRecord {
   nextActionAt: string | null;
   createdAt: string | null;
   updatedAt: string | null;
+  postedAt: string | null;
 }
 
 export function createReminder(input: { title: string; notes?: string; dueAt: string; relatedId?: string }): string {
@@ -267,7 +268,8 @@ function mapJob(row: Record<string, unknown>): JobRecord {
     nextAction: optionalText(row.next_action),
     nextActionAt: optionalText(row.next_action_at),
     createdAt: optionalText(row.created_at),
-    updatedAt: optionalText(row.updated_at)
+    updatedAt: optionalText(row.updated_at),
+    postedAt: optionalText(row.posted_at) ?? optionalText(row.discovered_at) ?? optionalText(row.created_at)
   };
 }
 
