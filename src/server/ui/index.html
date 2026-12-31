@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NEXUS // Personal Automation</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>/*__CSS__*/</style>
+</head>
+<body>
+  <div class="app" id="app">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="mark" aria-hidden="true">NX</div>
+        <div class="brand-copy">
+          <div class="wordmark">NEXUS</div>
+          <div class="tagline">Automation OS</div>
+        </div>
+      </div>
+      <nav class="nav" id="nav" aria-label="Primary"></nav>
+      <div class="sidebar-foot">
+        <div class="status-line"><span class="dot" id="sysDot"></span><span id="sysStatus">Checking system</span></div>
+        <div class="status-line"><span class="dot" id="aiDot"></span><span id="aiStatus">AI provider</span></div>
+        <div class="status-line"><span class="dot" id="gmailDot"></span><span id="gmailStatus">Gmail</span></div>
+        <button class="nav-foot-btn" data-nav="settings" title="Settings">Settings</button>
+        <div class="userchip" title="Local user">
+          <div class="avatar" id="userAvatar">N</div>
+          <div>
+            <div id="userName">Local user</div>
+            <div class="muted tiny" id="userMeta">This machine</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+    <div class="sidebar-scrim" id="sidebarScrim"></div>
+    <div class="workspace">
+      <header class="topbar">
+        <button class="icon-btn mobile-nav" id="mobileNavBtn" aria-label="Open navigation">☰</button>
+        <button class="icon-btn" id="collapseBtn" aria-label="Collapse sidebar" title="Collapse sidebar">⟨</button>
+        <div class="crumb" id="crumb">NEXUS / <strong>Command Center</strong></div>
+        <label class="search">
+          <span class="sr">Search</span>
+          <input id="globalSearch" placeholder="Search emails, jobs, tasks" autocomplete="off" />
+        </label>
+        <div class="top-actions">
+          <button class="btn ghost" id="paletteBtn">Command <span class="kbd">Ctrl K</span></button>
+          <button class="icon-btn" id="notifyBtn" aria-label="Notifications" title="Notifications">◉</button>
+          <button class="icon-btn" id="themeBtn" aria-label="Toggle theme" title="Theme">◐</button>
+          <span class="health-chip"><span class="dot" id="healthDot"></span><span id="healthLabel">Health</span></span>
+          <div class="clock" id="clock"></div>
+        </div>
+      </header>
+      <main class="page" id="page"><div class="skeleton"></div></main>
+    </div>
+  </div>
+  <div class="overlay" id="paletteOverlay" hidden>
+    <div class="palette" role="dialog" aria-label="Command palette">
+      <input id="paletteInput" placeholder="Navigate, search records, or run a supported action" autocomplete="off" />
+      <div class="palette-list" id="paletteList"></div>
+    </div>
+  </div>
+  <aside class="drawer" id="drawer" aria-label="Details"></aside>
+  <div class="toast" id="toast" role="status"></div>
+  <script>/*__JS__*/</script>
+</body>
+</html>
