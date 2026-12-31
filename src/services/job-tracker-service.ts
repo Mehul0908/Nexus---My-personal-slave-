@@ -25,6 +25,7 @@ import {
 import { classifyRecruitmentEmail, isHighConfidenceMatch, matchEmailToJobs } from "./job-tracker-detect.js";
 import { requestSendApproval } from "./approval-service.js";
 import { notifyUser } from "../notifications/notifier.js";
+import { formatLocalTime } from "../notifications/copy.js";
 import { runGmailPoll } from "../workflows/gmail-poll.js";
 import { AppError } from "../utils/errors.js";
 import { getLogger } from "../utils/logger.js";
@@ -611,13 +612,18 @@ async function notifyUpcomingTrackerItems(config: AppConfig): Promise<void> {
     if (job.nextActionAt && new Date(job.nextActionAt).getTime() <= soon) {
       const relatedId = `job-next:${job.id}:${job.nextActionAt}`;
       if (!hasNotificationRelatedId(relatedId)) {
-        await notifyUser(config, "Job next action", `${job.title}\n${job.nextAction ?? "Follow up"}\n${job.nextActionAt}`, relatedId);
+        await notifyUser(
+          config,
+          `Job follow-up: ${job.title}`.slice(0, 80),
+          `${job.nextAction ?? "Follow up"} · due ${formatLocalTime(job.nextActionAt, config.timezone)}. Open Job Tracker.`,
+          relatedId
+        );
       }
     }
     if (job.deadlineAt && new Date(job.deadlineAt).getTime() <= soon && !["REJECTED", "WITHDRAWN", "OFFER"].includes(job.status)) {
       const relatedId = `job-deadline:${job.id}:${job.deadlineAt}`;
       if (!hasNotificationRelatedId(relatedId)) {
-        await notifyUser(config, "Job deadline", `${job.title}\n${job.deadlineAt}`, relatedId);
+        await notifyUser(config, `Job deadline: ${job.title}`.slice(0, 80), `Deadline ${formatLocalTime(job.deadlineAt, config.timezone)}. Open Job Tracker.`, relatedId);
       }
     }
   }
@@ -626,7 +632,12 @@ async function notifyUpcomingTrackerItems(config: AppConfig): Promise<void> {
     if (new Date(event.startsAt).getTime() > soon) continue;
     const relatedId = `job-interview:${event.id}`;
     if (hasNotificationRelatedId(relatedId)) continue;
-    await notifyUser(config, event.title.startsWith("Assessment") ? "Upcoming assessment" : "Upcoming interview", `${event.title}\n${event.startsAt}`, relatedId);
+    await notifyUser(
+      config,
+      `${event.title.startsWith("Assessment") ? "Upcoming assessment" : "Upcoming interview"}: ${event.title}`.slice(0, 80),
+      `${formatLocalTime(event.startsAt, config.timezone)}. Open Calendar.`,
+      relatedId
+    );
   }
 }
 

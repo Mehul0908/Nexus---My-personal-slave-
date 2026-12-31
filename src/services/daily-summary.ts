@@ -1,5 +1,6 @@
 import type { AppConfig } from "../config/index.js";
-import { listRecentEmails } from "../database/repositories.js";
+import { hasNotificationRelatedId, listRecentEmails } from "../database/repositories.js";
+import { dailySummaryNotificationCopy } from "../notifications/copy.js";
 import { getDailySummary, listJobs, listUpcomingEvents, saveDailySummary } from "../database/productivity-repo.js";
 import { notifyUser } from "../notifications/notifier.js";
 import { safeEmitAutomationEvent } from "./event-service.js";
@@ -52,8 +53,18 @@ export async function generateDailySummary(config: AppConfig, notify = true): Pr
     relatedId: dayKey,
     metadata: { dayKey }
   });
-  if (notify) {
-    await notifyUser(config, "Daily summary", content.slice(0, 240), dayKey);
+  if (notify && !hasNotificationRelatedId(dayKey)) {
+    const today = todayKey(config.timezone);
+    const recent = listRecentEmails(40);
+    const todays = recent.filter((email) => email.receivedAt.slice(0, 10) === today);
+    const emails = todays.length > 0 ? todays : recent;
+    const importantCount = emails.filter((email) => email.category === "important" || email.category === "work").length;
+    const copy = dailySummaryNotificationCopy({
+      importantCount,
+      jobCount: Math.min(listJobs(10).length, 5),
+      eventCount: listUpcomingEvents(8).length
+    });
+    await notifyUser(config, copy.title, copy.body, dayKey);
   }
   return content;
 }

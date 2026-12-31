@@ -7,6 +7,7 @@ import { fetchPublicJobFeeds, locationLooksReachable, softwareish, type FeedJob 
 import { scoreAgainstProfile } from "../modules/jobs/matcher.js";
 import { loadProfile } from "./profile.js";
 import { notifyUser } from "../notifications/notifier.js";
+import { jobNotificationCopy } from "../notifications/copy.js";
 import { isMailboxReady } from "../integrations/gmail/factory.js";
 import { getLogger } from "../utils/logger.js";
 import { isPaused, setActivity, setIdle } from "./runtime-status.js";
@@ -260,12 +261,8 @@ export async function runJobHunt(
     if (options?.notify !== false) {
       const fresh = jobs.filter((job) => !hasNotificationRelatedId(`hunt:${job.id}`)).slice(0, 5);
       for (const job of fresh) {
-        await notifyUser(
-          config,
-          `New job: ${job.title}`.slice(0, 80),
-          `${job.company ?? ""} · ${job.location ?? "See listing"}\nScore ${job.score ?? 0}. Open Job Hunt to apply.`.slice(0, 240),
-          `hunt:${job.id}`
-        );
+        const copy = jobNotificationCopy(job);
+        await notifyUser(config, copy.title, copy.body, `hunt:${job.id}`);
         notified += 1;
       }
     }

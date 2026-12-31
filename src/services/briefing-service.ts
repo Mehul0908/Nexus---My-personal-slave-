@@ -291,7 +291,7 @@ async function notifyMorningBriefing(config: AppConfig, briefing: DailyBriefingR
   if (briefing.notifiedAt || hasNotificationRelatedId(relatedId)) {
     return;
   }
-  await notifyUser(config, "Morning briefing ready", briefing.content.slice(0, 240), relatedId);
+  await notifyUser(config, "Morning briefing ready", "Open Daily Briefing to read today's plan.", relatedId);
   markBriefingNotified(briefing.id);
 }
 

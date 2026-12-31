@@ -204,7 +204,33 @@ a { color: inherit; }
 .btn.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
 .btn.danger { color: var(--error); border-color: color-mix(in srgb, var(--error) 40%, var(--border)); }
 .btn.ghost { background: transparent; }
-.icon-btn { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; }
+.icon-btn { width: 32px; height: 32px; padding: 0; display: grid; place-items: center; position: relative; }
+.notify-badge {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-size: 10px;
+  line-height: 16px;
+  font-weight: 600;
+}
+.note-item {
+  width: 100%;
+  text-align: left;
+  border: 1px solid var(--border);
+  background: var(--elevated);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  margin: 8px 0;
+  display: block;
+}
+.note-item:hover { border-color: var(--accent); }
+.approval-card p { margin: 8px 0; }
 .kbd {
   font-family: var(--mono);
   font-size: 10px;

@@ -96,7 +96,7 @@ export function listReminders(status?: string): ReminderRecord[] {
 
 export function dueReminders(now = new Date().toISOString()): ReminderRecord[] {
   const rows = getDatabase()
-    .prepare("SELECT * FROM reminders WHERE status = 'pending' AND due_at <= ? ORDER BY due_at ASC")
+    .prepare("SELECT * FROM reminders WHERE status = 'pending' AND due_at <= ? AND notified_at IS NULL ORDER BY due_at ASC")
     .all(now) as Record<string, unknown>[];
   return rows.map((row) => ({
     id: String(row.id),

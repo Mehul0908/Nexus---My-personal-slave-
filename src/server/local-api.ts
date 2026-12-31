@@ -1,7 +1,7 @@
 import http from "node:http";
 import { randomUUID } from "node:crypto";
 import type { AppConfig } from "../config/index.js";
-import { getStats, listDrafts, listRecentEmails, listRecentTasks } from "../database/repositories.js";
+import { getStats, listDrafts, listNotifications, listRecentEmails, listRecentTasks } from "../database/repositories.js";
 import {
   approveAction,
   executeApprovedAction,
@@ -9,7 +9,8 @@ import {
   getApprovalDetails,
   listApprovalsFiltered,
   listPendingApprovals,
-  rejectAction
+  rejectAction,
+  requestApprovalNotice
 } from "../services/approval-service.js";
 import { APPROVAL_CATEGORIES, APPROVAL_STATUSES, RISK_LEVELS } from "../services/approval-catalog.js";
 import { runGmailPoll } from "../workflows/gmail-poll.js";
@@ -227,6 +228,10 @@ export function startLocalApi(
       }
       if (req.method === "GET" && url.pathname === "/drafts") {
         sendJson(200, { drafts: listDrafts(30) });
+        return;
+      }
+      if (req.method === "GET" && url.pathname === "/notifications") {
+        sendJson(200, { notifications: listNotifications(40) });
         return;
       }
       const sendTrackerError = (error: unknown) => {
@@ -752,6 +757,7 @@ export function startLocalApi(
           filled: preview.filled,
           screenshotPath: preview.screenshotPath
         });
+        await requestApprovalNotice(approvalId);
         safeEmitAutomationEvent({
           eventType: "jobs.application.approval_requested",
           category: "jobs",

@@ -1,5 +1,6 @@
 import type { AppConfig } from "../config/index.js";
-import { listRecentEmails } from "../database/repositories.js";
+import { hasNotificationRelatedId, listRecentEmails } from "../database/repositories.js";
+import { eventNotificationCopy, reminderNotificationCopy } from "../notifications/copy.js";
 import {
   createReminder,
   dueReminders,
@@ -138,7 +139,8 @@ export async function runProductivityCycle(config: AppConfig): Promise<Record<st
 
     const due = dueReminders();
     for (const reminder of due) {
-      await notifyUser(config, "Reminder", `${reminder.title}\nDue ${reminder.dueAt}`, reminder.id);
+      const copy = reminderNotificationCopy(reminder.title, reminder.dueAt, config.timezone);
+      await notifyUser(config, copy.title, copy.body, reminder.id);
       markReminderNotified(reminder.id);
     }
 
@@ -158,7 +160,10 @@ export async function runProductivityCycle(config: AppConfig): Promise<Record<st
         dedupeKey: `productivity.deadline.detected:${event.id}:${event.startsAt.slice(0, 10)}`,
         metadata: { startsAt: event.startsAt }
       });
-      await notifyUser(config, "Upcoming interview/deadline", `${event.title}\n${event.startsAt}`, event.id);
+      if (!hasNotificationRelatedId(event.id)) {
+        const copy = eventNotificationCopy(event.title, event.startsAt, config.timezone);
+        await notifyUser(config, copy.title, copy.body, event.id);
+      }
     }
 
     const hour = Number(

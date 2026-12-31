@@ -206,6 +206,57 @@ function setChrome() {
   $("userName").textContent = profile.fullName || "Local user";
   $("userAvatar").textContent = (profile.fullName || "N").slice(0, 1).toUpperCase();
   $("userMeta").textContent = profile.email || "This machine";
+  const approvals = (state.data.approvals && state.data.approvals.approvals) || [];
+  const notes = recentNotifications();
+  const badgeCount = approvals.length + notes.filter((item) => Date.now() - new Date(item.createdAt).getTime() < 24 * 60 * 60 * 1000).length;
+  $("notifyBtn").innerHTML = badgeCount ? `◉<span class="notify-badge">${badgeCount > 9 ? "9+" : badgeCount}</span>` : "◉";
+}
+
+function prettyNotification(item) {
+  const title = String(item.title || "");
+  const body = String(item.body || "");
+  if (title === "Reminder") {
+    const lines = body.split("\n");
+    return {
+      ...item,
+      title: "Reminder: " + (lines[0] || "Task due"),
+      body: "This reminder is due. Open Tasks and mark it done when finished."
+    };
+  }
+  if (title === "Daily summary") {
+    return {
+      ...item,
+      title: "Today's summary is ready",
+      body: "Open Daily Briefing for today's important mail, jobs, and events."
+    };
+  }
+  return {
+    ...item,
+    body: body.replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g, (stamp) => when(stamp))
+  };
+}
+
+function recentNotifications() {
+  const items = (state.data.notifications && state.data.notifications.notifications) || [];
+  const seen = new Set();
+  return items.filter((item) => {
+    const key = item.relatedId || item.id;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  }).map(prettyNotification);
+}
+
+function notificationNav(item) {
+  const related = String(item.relatedId || "");
+  const title = String(item.title || "").toLowerCase();
+  if (related.startsWith("approval:") || title.includes("send email") || title.includes("submit job")) return "approvals";
+  if (related.startsWith("hunt:") || title.includes("new job")) return "hunt";
+  if (related.startsWith("job-") || title.includes("job ")) return "jobs";
+  if (title.includes("mail") || title.includes("email")) return "email";
+  if (title.includes("briefing") || title.includes("summary")) return "briefing";
+  if (title.includes("reminder") || title.includes("coming up")) return "tasks";
+  return "timeline";
 }
 
 function eventNav(item) {
@@ -782,16 +833,24 @@ function renderHealth() {
 
 function renderApprovals() {
   const approvals = (state.data.approvals && state.data.approvals.approvals) || [];
+  const status = state.data.status || {};
   return `
-    <div class="page-head"><div class="page-kicker">Approvals</div><h1>Approval Center</h1><p>Dangerous actions stay blocked until you approve them. Send and submit still depend on environment flags.</p></div>
-    <section class="panel table-wrap"><table><thead><tr><th>Action</th><th>Risk</th><th>Requested</th><th></th></tr></thead><tbody>
-      ${approvals.map((item) => `<tr>
-        <td><button class="btn ghost" data-approval="${esc(item.id)}">${esc(item.title || item.actionType)}</button><div class="muted">${esc(item.actionSummary || item.description || "")}</div></td>
-        <td>${pill(item.riskLevel || "review")}</td>
-        <td>${esc(when(item.requestedAt))}</td>
-        <td class="row"><button class="btn primary" data-approve="${esc(item.id)}">Approve</button><button class="btn danger" data-reject="${esc(item.id)}">Reject</button></td>
-      </tr>`).join("") || `<tr><td colspan="4">${empty("No pending approvals.")}</td></tr>`}
-    </tbody></table></section>`;
+    <div class="page-head"><div class="page-kicker">Approvals</div><h1>Approval Center</h1><p>NEXUS asks here before sending mail or submitting a job. Nothing leaves this machine until you approve, and even then send/submit stays off unless you enabled it in settings.</p></div>
+    <div class="muted" style="margin-bottom:12px">Send allowed: ${status.allowSend ? "yes" : "no"} · Job submit allowed: ${status.allowJobSubmit ? "yes" : "no"}</div>
+    <div class="stack">
+      ${approvals.map((item) => `<section class="panel approval-card">
+        <div class="row" style="justify-content:space-between;align-items:flex-start">
+          <div>
+            <button class="btn ghost" data-approval="${esc(item.id)}">${esc(item.title || item.actionType)}</button>
+            <p>${esc(item.description || item.actionSummary || "")}</p>
+            <p><strong>Why approval?</strong> ${esc(item.why || item.riskExplanation || "This action can leave your mailbox or submit something outside NEXUS.")}</p>
+            <p class="muted"><strong>If you approve:</strong> ${esc(item.ifApproved || "The action runs only if the matching safety flag is enabled.")}</p>
+            <p class="muted">Asked ${esc(when(item.requestedAt))}</p>
+          </div>
+          <div class="row"><button class="btn primary" data-approve="${esc(item.id)}">Approve</button><button class="btn danger" data-reject="${esc(item.id)}">Reject</button></div>
+        </div>
+      </section>`).join("") || `<section class="panel">${empty("No pending approvals. NEXUS will ask here before sending mail or submitting a job.")}</section>`}
+    </div>`;
 }
 
 function renderSettings() {
@@ -848,7 +907,7 @@ function renderPage() {
 
 async function refresh() {
   try {
-    const [health, status, emailData, approvals, draftData, summary, reminderData, calendar, jobs, hunt, profile, followupData, tracker, trackerAnalytics, briefingHistory, activity, commands] = await Promise.all([
+    const [health, status, emailData, approvals, draftData, summary, reminderData, calendar, jobs, hunt, profile, followupData, tracker, trackerAnalytics, briefingHistory, activity, commands, notificationData] = await Promise.all([
       api("/health"),
       api("/status"),
       api("/emails"),
@@ -865,7 +924,8 @@ async function refresh() {
       api("/job-tracker/analytics"),
       api("/briefing/history?limit=10"),
       api("/activity?limit=100"),
-      api("/commands/history")
+      api("/commands/history"),
+      api("/notifications")
     ]);
     const today = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
     const briefings = briefingHistory.briefings || [];
@@ -873,7 +933,7 @@ async function refresh() {
       morning: briefings.find((item) => item.briefingDate === today && item.briefingType === "morning") || null,
       evening: briefings.find((item) => item.briefingDate === today && item.briefingType === "evening") || null
     };
-    state.data = { health, status, emails: emailData, approvals, drafts: draftData, summary, reminders: reminderData, calendar, jobs, hunt, profile, followups: followupData, tracker, trackerAnalytics, briefing, activity, commands };
+    state.data = { health, status, emails: emailData, approvals, drafts: draftData, summary, reminders: reminderData, calendar, jobs, hunt, profile, followups: followupData, tracker, trackerAnalytics, briefing, activity, commands, notifications: notificationData };
     state.error = "";
   } catch (error) {
     state.error = error.message;
@@ -1001,7 +1061,7 @@ async function runAction(action) {
     } else if (action === "job-followup") {
       if (!state.selectedJob) throw new Error("Select a job first");
       const result = await api("/job-tracker/" + state.selectedJob + "/followup-draft", { method: "POST" });
-      toast("Follow-up draft saved. Approval needed: " + result.approvalId);
+      toast("Follow-up draft saved. Open Approvals to review why send is blocked.");
     } else if (action === "job-delete") {
       if (!state.selectedJob) throw new Error("Select a job first");
       if (!confirm("Delete this application?")) return;
@@ -1155,7 +1215,7 @@ function bindCanvas() {
 }
 
 document.addEventListener("click", async (event) => {
-  const target = event.target.closest("[data-nav],[data-action],[data-email],[data-email-filter],[data-followup-filter],[data-followup-view],[data-followup-draft],[data-followup-snooze],[data-followup-dismiss],[data-tracker-open],[data-hunt-track],[data-job-view],[data-task-view],[data-cal-view],[data-done],[data-approve],[data-reject],[data-cover],[data-resume],[data-apply],[data-event],[data-approval],[data-workflow],[data-canvas],[data-palette],[data-example],[data-draft],[data-task],[data-cal-event],[data-analytics-range],#paletteBtn,#themeBtn,#collapseBtn,#mobileNavBtn,#notifyBtn,#sidebarScrim");
+  const target = event.target.closest("[data-nav],[data-action],[data-email],[data-email-filter],[data-followup-filter],[data-followup-view],[data-followup-draft],[data-followup-snooze],[data-followup-dismiss],[data-tracker-open],[data-hunt-track],[data-job-view],[data-task-view],[data-cal-view],[data-done],[data-approve],[data-reject],[data-cover],[data-resume],[data-apply],[data-event],[data-approval],[data-note],[data-workflow],[data-canvas],[data-palette],[data-example],[data-draft],[data-task],[data-cal-event],[data-analytics-range],#paletteBtn,#themeBtn,#collapseBtn,#mobileNavBtn,#notifyBtn,#sidebarScrim");
   if (!target) {
     if (event.target.id === "paletteOverlay") closePalette();
     if (!$("drawer").contains(event.target) && event.target.id !== "notifyBtn") $("drawer").classList.remove("open");
@@ -1194,7 +1254,12 @@ document.addEventListener("click", async (event) => {
   if (target.id === "notifyBtn") {
     const approvals = (state.data.approvals && state.data.approvals.approvals) || [];
     const due = followups().filter((item) => ["DETECTED", "DRAFTED"].includes(item.status));
-    openDrawer(`<h2>Notifications</h2><p class="muted">${approvals.length} pending approvals</p><p class="muted">${due.length} follow-ups waiting</p><p class="muted">${failedEvents().length} failed events</p><div class="row"><button class="btn" data-nav="approvals">Open approvals</button><button class="btn" data-nav="health">Open health</button></div>`);
+    const notes = recentNotifications().slice(0, 12);
+    openDrawer(`<h2>Notifications</h2>
+      <p class="muted">${approvals.length} approval${approvals.length === 1 ? "" : "s"} waiting · ${due.length} follow-up${due.length === 1 ? "" : "s"} · ${failedEvents().length} failed event${failedEvents().length === 1 ? "" : "s"}</p>
+      ${approvals.slice(0, 3).map((item) => `<button class="note-item" data-nav="approvals"><strong>${esc(item.title)}</strong><div class="muted">${esc(item.description || item.why || "")}</div></button>`).join("")}
+      ${notes.map((item) => `<button class="note-item" data-note="${esc(item.id)}" data-nav="${notificationNav(item)}"><strong>${esc(item.title)}</strong><div>${esc(item.body)}</div><div class="muted">${esc(when(item.createdAt))}</div></button>`).join("") || `<p class="muted">No recent notifications.</p>`}
+      <div class="row"><button class="btn" data-nav="approvals">Open approvals</button><button class="btn" data-nav="tasks">Open tasks</button></div>`);
     return;
   }
   if (target.dataset.palette) {
@@ -1206,9 +1271,13 @@ document.addEventListener("click", async (event) => {
   try {
     if (target.dataset.done) { await api("/reminders/" + target.dataset.done + "/done", { method: "POST" }); $("drawer").classList.remove("open"); await refresh(); }
     if (target.dataset.approve) {
-      if (!confirm("Approve this gated action? Send and submit still depend on environment flags.")) return;
+      const item = ((state.data.approvals && state.data.approvals.approvals) || []).find((row) => row.id === target.dataset.approve) || {};
+      const question = [item.title || "Approve this action?", item.description || "", item.why || "", item.ifApproved || "Send and submit still depend on settings."].filter(Boolean).join("\n\n");
+      if (!confirm(question)) return;
       const result = await api("/approvals/" + target.dataset.approve + "/approve", { method: "POST" });
-      toast(result.result && result.result.sent ? "Email sent" : "Approved. Sending is still disabled in settings.");
+      if (result.result && result.result.sent) toast("Email sent");
+      else if (result.result && result.result.submitted) toast("Application submitted");
+      else toast("Approved. Nothing was sent because send/submit is still off in settings.");
       await refresh();
     }
     if (target.dataset.reject) { await api("/approvals/" + target.dataset.reject + "/reject", { method: "POST" }); toast("Rejected"); await refresh(); }
@@ -1218,7 +1287,7 @@ document.addEventListener("click", async (event) => {
       const url = $("applyUrl") && $("applyUrl").value;
       if (!url) throw new Error("Paste an application URL first");
       const data = await api("/jobs/apply", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ url, jobId: target.dataset.apply }) });
-      toast("Form filled. Approval needed before submit: " + data.approvalId);
+      toast("Form filled. Open Approvals to review why submit is blocked.");
       await refresh();
     }
     if (target.dataset.huntTrack) {
@@ -1239,7 +1308,7 @@ document.addEventListener("click", async (event) => {
     if (target.dataset.followupDraft) {
       const data = await api("/followups/" + target.dataset.followupDraft + "/draft", { method: "POST" });
       state.selectedFollowup = target.dataset.followupDraft;
-      toast("Follow-up draft saved. Approval needed: " + data.approvalId);
+      toast("Follow-up draft saved. Open Approvals to review why send is blocked.");
       await refresh();
     }
     if (target.dataset.followupSnooze) {
@@ -1265,7 +1334,7 @@ document.addEventListener("click", async (event) => {
       const data = await api("/approvals/" + target.dataset.approval);
       const history = await api("/approvals/" + target.dataset.approval + "/history");
       const approval = data.approval;
-      openDrawer(`<h2>${esc(approval.title || approval.actionType)}</h2><p>${esc(approval.description || "")}</p><p>${pill(approval.riskLevel || "")}</p><p class="muted">${esc(approval.riskExplanation || "")}</p><p class="muted">Related ${esc(approval.resourceId || "")}</p><pre class="brief-block muted">${esc((history.history || []).map((item) => item.summary).join("\n"))}</pre><div class="row"><button class="btn primary" data-approve="${esc(approval.id)}">Approve</button><button class="btn danger" data-reject="${esc(approval.id)}">Reject</button></div>`);
+      openDrawer(`<h2>${esc(approval.title || approval.actionType)}</h2><p>${esc(approval.description || "")}</p><p><strong>Why approval?</strong> ${esc(approval.why || approval.riskExplanation || "")}</p><p class="muted"><strong>If you approve:</strong> ${esc(approval.ifApproved || "")}</p><pre class="brief-block muted">${esc((history.history || []).map((item) => item.summary).join("\n"))}</pre><div class="row"><button class="btn primary" data-approve="${esc(approval.id)}">Approve</button><button class="btn danger" data-reject="${esc(approval.id)}">Reject</button></div>`);
     }
   } catch (error) {
     toast(error.message);

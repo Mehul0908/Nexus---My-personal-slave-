@@ -21,6 +21,8 @@ export function openDatabase(databasePath: string): DatabaseSync {
   }
 
   database = new DatabaseSync(databasePath);
+  database.exec("PRAGMA busy_timeout = 5000;");
+  database.exec("PRAGMA journal_mode = WAL;");
   database.exec(SCHEMA_SQL);
   database.exec(PRODUCTIVITY_SCHEMA_SQL);
   database.exec(COMMAND_SCHEMA_SQL);

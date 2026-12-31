@@ -23,7 +23,7 @@ export async function notifyUser(
     metadata: relatedId ? { relatedId } : {}
   });
   getLogger().info({ title, relatedId }, "Notification recorded");
-  if (config.notifications.enableWindowsToast) {
+  if (config.notifications.enableWindowsToast && config.nodeEnv !== "test") {
     await showWindowsToast(config.dataDir, title, body);
   }
   markNotificationDelivered(id);

@@ -29,6 +29,7 @@
     "setup:env": "tsx scripts/setup-env.ts",
     "setup:scheduler": "powershell -ExecutionPolicy Bypass -File scripts/setup-task-scheduler.ps1",
     "setup:startup": "powershell -ExecutionPolicy Bypass -File scripts/install-startup-fallback.ps1",
+    "ensure:running": "powershell -ExecutionPolicy Bypass -File scripts/ensure-running.ps1",
     "n8n:start": "powershell -ExecutionPolicy Bypass -File scripts/start-n8n.ps1"
   },
   "dependencies": {

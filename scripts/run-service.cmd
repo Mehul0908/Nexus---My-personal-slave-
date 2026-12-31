@@ -1,3 +1,3 @@
 @echo off
 cd /d D:\AutomationAgent
-npx tsx src\index.ts start
+powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%~dp0ensure-running.ps1"

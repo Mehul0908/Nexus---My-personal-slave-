@@ -15,6 +15,7 @@ import { generateReplyDraft } from "../ai/reply-drafter.js";
 import { GroqClient } from "../integrations/groq/client.js";
 import { createMailboxClient } from "../integrations/gmail/factory.js";
 import { notifyUser } from "../notifications/notifier.js";
+import { mailNotificationCopy } from "../notifications/copy.js";
 import { requestSendApproval } from "../services/approval-service.js";
 import { getLogger } from "../utils/logger.js";
 import { runProductivityCycle } from "./productivity-cycle.js";
@@ -255,12 +256,15 @@ export async function runGmailPoll(config: AppConfig): Promise<GmailPollResult> 
         }
 
         if (config.notifications.notifyOnCategories.includes(category) || stored.requiresResponse) {
-          await notifyUser(
-            config,
-            `${category}: ${stored.subject}`.slice(0, 80),
-            `${stored.sender}\n${stored.summary ?? stored.snippet ?? ""}`.slice(0, 240),
-            stored.gmailId
-          );
+          const copy = mailNotificationCopy({
+            category,
+            subject: stored.subject,
+            sender: stored.sender,
+            summary: stored.summary,
+            snippet: stored.snippet,
+            requiresResponse: stored.requiresResponse
+          });
+          await notifyUser(config, copy.title, copy.body, stored.gmailId);
           result.notified += 1;
         }
 

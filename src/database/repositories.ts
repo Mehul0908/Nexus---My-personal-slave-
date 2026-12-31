@@ -329,6 +329,27 @@ export function markNotificationDelivered(id: string): void {
   getDatabase().prepare("UPDATE notifications SET delivered = 1 WHERE id = ?").run(id);
 }
 
+export function listNotifications(limit = 30): Array<{
+  id: string;
+  title: string;
+  body: string;
+  relatedId: string | null;
+  createdAt: string;
+  delivered: boolean;
+}> {
+  const rows = getDatabase()
+    .prepare("SELECT id, title, body, related_id, created_at, delivered FROM notifications ORDER BY created_at DESC LIMIT ?")
+    .all(limit) as Record<string, unknown>[];
+  return rows.map((row) => ({
+    id: String(row.id),
+    title: String(row.title),
+    body: String(row.body),
+    relatedId: row.related_id == null ? null : String(row.related_id),
+    createdAt: String(row.created_at),
+    delivered: Number(row.delivered) === 1
+  }));
+}
+
 export function hasNotificationRelatedId(relatedId: string): boolean {
   const row = getDatabase().prepare("SELECT id FROM notifications WHERE related_id = ? LIMIT 1").get(relatedId) as
     | { id: string }

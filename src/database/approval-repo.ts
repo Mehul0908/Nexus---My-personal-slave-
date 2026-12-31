@@ -13,6 +13,7 @@ import {
 import { AppError } from "../utils/errors.js";
 import { safeEmitAutomationEvent } from "../services/event-service.js";
 import { sanitizeApprovalValue, validateApprovalPayload } from "../services/approval-payload.js";
+import { describeApproval } from "../services/approval-copy.js";
 
 export interface ApprovalRecord {
   id: string;
@@ -183,8 +184,9 @@ export function createApprovalRequest(actionType: string, resourceId: string, pa
     const expiresAt = new Date(Date.now() + DEFAULT_APPROVAL_TTL_MS).toISOString();
     const category = categoryForAction(actionType);
     const risk = riskForAction(actionType);
-    const title = titleForAction(actionType);
-    const actionSummary = summary ?? `${title} for ${resourceId}`;
+    const copy = describeApproval(actionType, payload);
+    const title = copy.title || titleForAction(actionType);
+    const actionSummary = summary ?? copy.actionSummary;
     const idempotencyKey = `${actionType}:${resourceId}`;
 
     try {
@@ -204,9 +206,9 @@ export function createApprovalRequest(actionType: string, resourceId: string, pa
           requestedAt,
           category,
           title,
-          `${title} requires your explicit approval.`,
+          copy.description,
           risk.level,
-          risk.explanation,
+          copy.why,
           expiresAt,
           actionSummary,
           idempotencyKey
@@ -236,7 +238,7 @@ export function createApprovalRequest(actionType: string, resourceId: string, pa
       eventType: "approval.created",
       category: "approvals",
       title: "Approval created",
-      description: `${actionType} is waiting for your decision.`,
+      description: copy.description,
       status: "succeeded",
       sourceModule: "approval-repo",
       relatedId: id,

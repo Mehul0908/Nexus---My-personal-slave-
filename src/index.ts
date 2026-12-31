@@ -20,6 +20,7 @@ import { startControlApi } from "./server/control-api.js";
 import { markServiceStarted, markServiceStopped, setIdle } from "./services/runtime-status.js";
 import { closeActivityStreams } from "./server/activity-stream.js";
 import { clearServicePid, isDashboardUp, startAutomationService, writeServicePid } from "./services/process-control.js";
+import { readDesiredState, writeDesiredState } from "./services/keep-alive.js";
 
 function boot() {
   const config = loadConfig();
@@ -173,9 +174,16 @@ program
   .description("Run the always-on start/stop control page")
   .action(async () => {
     const config = boot();
+    process.on("uncaughtException", (error) => {
+      getLogger().error({ err: error }, "Control uncaught exception; watchdog will restart it");
+      process.exit(1);
+    });
+    process.on("unhandledRejection", (error) => {
+      getLogger().error({ err: error }, "Control unhandled rejection");
+    });
     startControlApi(config);
     getLogger().info(`Control page: http://127.0.0.1:${config.controlPort}`);
-    if (!(await isDashboardUp(config))) {
+    if (readDesiredState(config) === "running" && !(await isDashboardUp(config))) {
       await startAutomationService(config);
     }
   });
@@ -188,14 +196,29 @@ program
     if (!config.localApi.token) {
       throw new Error("INTERNAL_API_TOKEN is missing. Run npm run setup:env");
     }
+    if (await isDashboardUp(config)) {
+      getLogger().info("Automation service is already running");
+      closeDatabase();
+      closeLogger();
+      process.exit(0);
+    }
+    writeDesiredState(config, "running");
     writeServicePid(config);
     markServiceStarted(config.gmail.pollIntervalMinutes);
+    process.on("uncaughtException", (error) => {
+      getLogger().error({ err: error }, "Uncaught exception; watchdog will restart the service");
+      process.exit(1);
+    });
+    process.on("unhandledRejection", (error) => {
+      getLogger().error({ err: error }, "Unhandled rejection");
+    });
     setKv("followup_scan_lock", "0");
     setKv("job_tracker_sync_lock", "0");
     startScheduler(config);
     const server = startLocalApi(config, config.localApi.token, {
       onStop: () => {
         getLogger().info("Stop requested from dashboard");
+        writeDesiredState(config, "stopped");
         markServiceStopped();
         closeActivityStreams();
         clearServicePid(config);
@@ -237,7 +260,7 @@ program
 
 program.hook("postAction", () => {
   const command = process.argv[2];
-  if (command !== "start") {
+  if (command !== "start" && command !== "control") {
     closeDatabase();
     closeLogger();
   }

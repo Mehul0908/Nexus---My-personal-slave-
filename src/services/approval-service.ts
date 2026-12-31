@@ -1,5 +1,8 @@
 import type { AppConfig } from "../config/index.js";
-import { createApproval, getApproval, listApprovals } from "../database/repositories.js";
+import { loadConfig } from "../config/index.js";
+import { createApproval, getApproval, getDraft, hasNotificationRelatedId, listApprovals } from "../database/repositories.js";
+import { describeApproval } from "./approval-copy.js";
+import { notifyUser } from "../notifications/notifier.js";
 import {
   expireStaleApprovals,
   getApprovalRecord,
@@ -20,12 +23,69 @@ import {
 import { getApprovalHandler } from "./approval-execution.js";
 import type { ApprovalCategory, ApprovalStatus, RiskLevel } from "./approval-catalog.js";
 
+function enrichApprovalPayload(record: ApprovalRecord): unknown {
+  const payload = record.payload && typeof record.payload === "object" ? { ...(record.payload as Record<string, unknown>) } : {};
+  if (record.actionType !== "send_email") {
+    return payload;
+  }
+  const draftId = typeof payload.draftId === "string" ? payload.draftId : record.resourceId;
+  const draft = getDraft(draftId);
+  if (!draft) {
+    return payload;
+  }
+  return {
+    ...payload,
+    to: typeof payload.to === "string" && payload.to ? payload.to : draft.to_address,
+    subject: typeof payload.subject === "string" && payload.subject ? payload.subject : draft.subject,
+    draftId
+  };
+}
+
+export function presentApproval(record: ApprovalRecord) {
+  const payload = enrichApprovalPayload(record);
+  const copy = describeApproval(record.actionType, payload);
+  const base = publicApproval({ ...record, payload });
+  return {
+    ...base,
+    title: copy.title,
+    description: copy.description,
+    actionSummary: copy.actionSummary,
+    why: copy.why,
+    ifApproved: copy.ifApproved,
+    riskExplanation: copy.why
+  };
+}
+
+async function announceApproval(approvalId: string): Promise<void> {
+  try {
+    const relatedId = `approval:${approvalId}`;
+    if (hasNotificationRelatedId(relatedId)) {
+      return;
+    }
+    const record = getApprovalRecord(approvalId);
+    if (!record) {
+      return;
+    }
+    const presented = presentApproval(record);
+    const config = loadConfig();
+    await notifyUser(config, presented.title, `${presented.description}\n${presented.why}`, relatedId);
+  } catch {
+    // Approval creation should not fail if the notice cannot be stored.
+  }
+}
+
 export function requestSendApproval(draftId: string, payload: unknown): string {
-  return createApproval("send_email", draftId, payload);
+  const id = createApproval("send_email", draftId, payload);
+  void announceApproval(id).catch(() => undefined);
+  return id;
+}
+
+export async function requestApprovalNotice(approvalId: string): Promise<void> {
+  await announceApproval(approvalId);
 }
 
 export function listPendingApprovals() {
-  return listApprovals("pending").map(publicApproval);
+  return listApprovals("pending").map(presentApproval);
 }
 
 export function listApprovalsFiltered(query: {
@@ -35,7 +95,7 @@ export function listApprovalsFiltered(query: {
   from?: string;
   to?: string;
 }) {
-  return listApprovalRecords(query).map(publicApproval);
+  return listApprovalRecords(query).map(presentApproval);
 }
 
 export function getApprovalDetails(approvalId: string) {
@@ -43,7 +103,7 @@ export function getApprovalDetails(approvalId: string) {
   if (!approval) {
     throw new AppError(`Approval not found: ${approvalId}`, { code: "NOT_FOUND" });
   }
-  return publicApproval(approval);
+  return presentApproval(approval);
 }
 
 export function getApprovalAuditHistory(approvalId: string) {
