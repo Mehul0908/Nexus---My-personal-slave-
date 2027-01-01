@@ -100,7 +100,7 @@ describe("notification and approval clarity", () => {
     expect(pending[0]?.title).toContain("pat@example.com");
     expect(pending[0]?.description).toContain("Re: Question");
     expect(pending[0]?.why).toMatch(/never sends/i);
-    expect(pending[0]?.ifApproved).toMatch(/ALLOW_GMAIL_SEND/);
+    expect(pending[0]?.ifApproved).toMatch(/sending is still blocked/i);
     const notes = listNotifications(5);
     expect(notes[0]?.title).toContain("pat@example.com");
   });

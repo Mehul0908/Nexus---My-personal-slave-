@@ -40,7 +40,7 @@ describe("local API", () => {
     const html = await dashboard.text();
     expect(html).toContain("NEXUS");
     expect(html).toContain("Start / Resume");
-    expect(html).toContain("Command Center");
+    expect(html).toContain("What NEXUS does");
     const cookie = dashboard.headers.get("set-cookie") ?? "";
     expect(cookie).toContain("pa_session=");
 

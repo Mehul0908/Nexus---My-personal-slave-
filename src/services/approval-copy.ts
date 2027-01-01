@@ -24,7 +24,7 @@ export function describeApproval(actionType: string, payload: unknown): Approval
       description: `NEXUS drafted "${subject}" for ${to}. This mail stays unsent until you approve it.`,
       actionSummary: `Reply draft: ${subject} → ${to}`,
       why: "Sending email leaves your mailbox, so NEXUS never sends it on its own.",
-      ifApproved: "NEXUS will try to send this draft. If ALLOW_GMAIL_SEND is false, the draft stays saved and nothing is sent."
+      ifApproved: "NEXUS will try to send this draft. If sending is still blocked in Settings, the draft stays saved and nothing is sent."
     };
   }
   if (actionType === "submit_application") {
@@ -34,7 +34,7 @@ export function describeApproval(actionType: string, payload: unknown): Approval
       description: `A job form is filled and waiting at ${url}. Nothing is submitted until you approve it.`,
       actionSummary: `Application form: ${url}`,
       why: "Submitting an application is an external action, so NEXUS asks you first.",
-      ifApproved: "NEXUS will try to submit the form. If ALLOW_JOB_SUBMIT is false, the preview stays saved and nothing is submitted."
+      ifApproved: "NEXUS will try to submit the form. If job submit is still blocked in Settings, the preview stays saved and nothing is submitted."
     };
   }
   if (actionType === "calendar_create") {

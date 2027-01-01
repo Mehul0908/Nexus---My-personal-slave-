@@ -543,8 +543,18 @@ export function startLocalApi(
         return;
       }
       if (req.method === "POST" && url.pathname === "/reminders") {
-        const body = await readJsonBody<{ title: string; dueAt: string; notes?: string }>(req);
-        const id = createReminder(body);
+        const body = await readJsonBody<{ title?: string; dueAt?: string; notes?: string }>(req);
+        const title = String(body.title || "").trim();
+        const due = new Date(String(body.dueAt || ""));
+        if (!title) {
+          sendJson(400, { error: "Write the task first." });
+          return;
+        }
+        if (Number.isNaN(due.getTime())) {
+          sendJson(400, { error: "Pick when this task is due." });
+          return;
+        }
+        const id = createReminder(body.notes ? { title, dueAt: due.toISOString(), notes: body.notes } : { title, dueAt: due.toISOString() });
         sendJson(200, { id });
         return;
       }

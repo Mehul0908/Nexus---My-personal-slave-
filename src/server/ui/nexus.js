@@ -1,29 +1,29 @@
 const PAGES = [
-  ["command", "Command Center", "home", "Operate"],
-  ["assistant", "AI Assistant", "spark", "Operate"],
-  ["timeline", "Automation Timeline", "pulse", "Operate"],
-  ["workflows", "Workflows", "flow", "Operate"],
+  ["command", "Home", "home", "Start"],
+  ["assistant", "Ask NEXUS", "spark", "Start"],
+  ["timeline", "Activity", "pulse", "Start"],
+  ["workflows", "Automations", "flow", "Start"],
   ["tasks", "Tasks", "check", "Work"],
-  ["email", "Email Intelligence", "mail", "Work"],
+  ["email", "Inbox", "mail", "Work"],
   ["followups", "Follow-ups", "reply", "Work"],
-  ["hunt", "Job Hunt", "brief", "Work"],
-  ["jobs", "Job Tracker", "brief", "Work"],
+  ["hunt", "Latest jobs", "brief", "Work"],
+  ["jobs", "Job tracker", "brief", "Work"],
   ["calendar", "Calendar", "cal", "Work"],
-  ["briefing", "Daily Briefing", "book", "Insight"],
-  ["analytics", "Analytics", "chart", "Insight"],
-  ["health", "Automation Health", "heart", "Insight"],
-  ["approvals", "Approvals", "shield", "Control"],
-  ["settings", "Settings", "gear", "Control"]
+  ["briefing", "Daily briefing", "book", "Review"],
+  ["analytics", "Numbers", "chart", "Review"],
+  ["health", "System status", "heart", "Review"],
+  ["approvals", "Approvals", "shield", "Safety"],
+  ["settings", "Settings", "gear", "Safety"]
 ];
 
 const WORKFLOWS = [
-  { id: "gmail_poll", kind: "Trigger", group: "Triggers", title: "Gmail poll", run: "poll", x: 48, y: 72 },
-  { id: "calendar_sync", kind: "Integration", group: "Integrations", title: "Calendar ICS sync", run: "calendar-sync", x: 48, y: 248 },
-  { id: "productivity_cycle", kind: "Productivity", group: "Productivity actions", title: "Jobs and reminders", run: "productivity", x: 280, y: 72 },
-  { id: "followup_scan", kind: "Email", group: "Email actions", title: "Follow-up scan", run: "followup-scan", x: 512, y: 72 },
-  { id: "job_tracker_sync", kind: "Jobs", group: "Job actions", title: "Job tracker sync", run: "tracker-sync", x: 280, y: 248 },
-  { id: "job_hunt", kind: "Jobs", group: "Job actions", title: "Latest job hunt", run: "hunt-scan", x: 512, y: 320 },
-  { id: "briefing", kind: "AI", group: "AI operations", title: "Daily briefing", run: "briefing", x: 512, y: 248 }
+  { id: "gmail_poll", kind: "Mail", group: "Mail", title: "Check inbox", run: "poll", x: 48, y: 72, does: "Reads new Gmail and stores a short summary." },
+  { id: "calendar_sync", kind: "Calendar", group: "Calendar", title: "Sync calendar", run: "calendar-sync", x: 48, y: 248, does: "Pulls upcoming events from your Google Calendar link." },
+  { id: "productivity_cycle", kind: "Daily work", group: "Daily work", title: "Update jobs and reminders", run: "productivity", x: 280, y: 72, does: "Refreshes reminders, job matches, and calendar notes." },
+  { id: "followup_scan", kind: "Mail", group: "Mail", title: "Find unanswered mail", run: "followup-scan", x: 512, y: 72, does: "Looks at sent mail that still has no reply." },
+  { id: "job_tracker_sync", kind: "Jobs", group: "Jobs", title: "Update job tracker", run: "tracker-sync", x: 280, y: 248, does: "Moves saved applications forward from job mail." },
+  { id: "job_hunt", kind: "Jobs", group: "Jobs", title: "Find latest jobs", run: "hunt-scan", x: 512, y: 320, does: "Collects recent jobs from alerts and public boards. You apply yourself." },
+  { id: "briefing", kind: "Summary", group: "Summary", title: "Make daily briefing", run: "briefing", x: 512, y: 248, does: "Writes today's summary of mail, tasks, jobs, and events." }
 ];
 
 const WIRES = [
@@ -52,12 +52,12 @@ const ICONS = {
 };
 
 const ACTIVITY_COPY = {
-  starting: "Service is starting",
-  idle: "Waiting for the next automatic mail check",
-  checking_mail: "Checking Gmail",
+  starting: "NEXUS is starting",
+  idle: "Waiting to check your mail again",
+  checking_mail: "Checking your Gmail now",
   updating_jobs: "Updating jobs, reminders, and calendar",
   paused: "Automatic work is paused",
-  stopping: "Service is stopping"
+  stopping: "NEXUS is stopping"
 };
 
 const state = {
@@ -73,6 +73,11 @@ const state = {
   jobDetail: null,
   followupDetail: null,
   taskView: "list",
+  taskDraft: "",
+  taskWhen: "tomorrow",
+  taskDate: "",
+  taskTime: "09:00",
+  taskError: "",
   jobView: "kanban",
   calView: "month",
   calCursor: new Date(),
@@ -149,13 +154,45 @@ function activityCopy(status) {
   return ACTIVITY_COPY[status.activity] || status.activityLabel || "Waiting for the next scheduled cycle";
 }
 
+function statusLabel(status) {
+  const value = String(status || "").toLowerCase();
+  const labels = {
+    succeeded: "Done",
+    executed: "Done",
+    done: "Done",
+    failed: "Failed",
+    started: "Started",
+    running: "Running",
+    pending: "Waiting",
+    skipped: "Skipped",
+    unknown: "Not understood",
+    cancelled: "Cancelled",
+    approved: "Approved",
+    rejected: "Rejected",
+    detected: "Needs follow-up",
+    drafted: "Draft ready",
+    snoozed: "Snoozed",
+    saved: "Saved",
+    preparing: "Preparing",
+    applied: "Applied",
+    assessment: "Assessment",
+    interview: "Interview",
+    offer: "Offer",
+    withdrawn: "Withdrawn",
+    ghosted: "No reply",
+    dismissed: "Dismissed",
+    replied: "Replied"
+  };
+  return labels[value] || status || "Unknown";
+}
+
 function pill(status) {
   const value = String(status || "").toLowerCase();
   const tone = value.includes("fail") || value === "rejected" || value === "critical" ? "bad"
-    : value.includes("pend") || value.includes("start") || value.includes("draft") || value === "high" ? "warn"
+    : value.includes("pend") || value.includes("start") || value.includes("draft") || value === "high" || value === "detected" ? "warn"
     : value.includes("succeed") || value === "done" || value === "approved" || value === "executed" ? "ok"
     : "info";
-  return `<span class="pill ${tone}">${esc(status || "unknown")}</span>`;
+  return `<span class="pill ${tone}">${esc(statusLabel(status))}</span>`;
 }
 
 function empty(text) {
@@ -192,18 +229,18 @@ function navHtml() {
 function setChrome() {
   $("nav").innerHTML = navHtml();
   const page = PAGES.find(([id]) => id === state.page);
-  $("crumb").innerHTML = `NEXUS / <strong>${page ? page[1] : "Command Center"}</strong>`;
+  $("crumb").innerHTML = `NEXUS / <strong>${page ? page[1] : "Home"}</strong>`;
   const health = state.data.health || {};
   const status = state.data.status || {};
   const profile = (state.data.profile && state.data.profile.profile) || {};
   $("sysDot").className = "dot " + (status.paused ? "warn" : "ok");
-  $("sysStatus").textContent = status.paused ? "Paused" : "Operational";
+  $("sysStatus").textContent = status.paused ? "Paused" : "NEXUS is running";
   $("aiDot").className = "dot " + (health.groq ? "ok" : "warn");
-  $("aiStatus").textContent = health.groq ? "AI ready" : "AI usage unavailable";
+  $("aiStatus").textContent = health.groq ? "AI can answer" : "AI not ready";
   $("gmailDot").className = "dot " + (health.gmailReady ? "ok" : "bad");
-  $("gmailStatus").textContent = health.gmailReady ? "Gmail online" : "Gmail offline";
+  $("gmailStatus").textContent = health.gmailReady ? "Gmail connected" : "Gmail not connected";
   $("healthDot").className = "dot " + (status.lastError ? "bad" : status.paused ? "warn" : "ok");
-  $("healthLabel").textContent = status.lastError ? "Attention" : status.paused ? "Paused" : "Healthy";
+  $("healthLabel").textContent = status.lastError ? "Needs attention" : status.paused ? "Paused" : "OK";
   $("userName").textContent = profile.fullName || "Local user";
   $("userAvatar").textContent = (profile.fullName || "N").slice(0, 1).toUpperCase();
   $("userMeta").textContent = profile.email || "This machine";
@@ -268,6 +305,66 @@ function eventNav(item) {
   return "timeline";
 }
 
+function prettyEventTitle(title) {
+  const labels = {
+    "Gmail polling started": "Checking mail",
+    "Gmail polling completed": "Mail check finished",
+    "Job hunt started": "Looking for new jobs",
+    "Job hunt completed": "Job search finished",
+    "Follow-up scan started": "Checking unanswered mail",
+    "Follow-up scan completed": "Unanswered mail check finished",
+    "Service started": "NEXUS started",
+    "Service stopped": "NEXUS stopped",
+    "Reminder created": "Task added",
+    "Approval created": "Waiting for your OK",
+    "Notification triggered": "Notification sent",
+    "Follow-up scan failed": "Unanswered mail check failed",
+    "Groq request completed": "AI request finished",
+    "Email summary generated": "Mail summarized",
+    "Email classified": "Mail sorted",
+    "New email detected": "New mail found",
+    "Reply draft created": "Reply draft ready",
+    "Job match scored": "Job match scored"
+  };
+  return labels[title] || title;
+}
+
+function taskTypeLabel(type) {
+  const labels = {
+    gmail_poll: "Check inbox",
+    productivity_cycle: "Update jobs and reminders",
+    followup_scan: "Check unanswered mail",
+    job_tracker_sync: "Update job tracker",
+    job_hunt: "Find latest jobs",
+    hunt_scan: "Find latest jobs",
+    briefing: "Make daily briefing",
+    calendar_sync: "Sync calendar"
+  };
+  return labels[type] || String(type || "Job").replaceAll("_", " ");
+}
+
+function categoryLabel(category) {
+  const labels = {
+    gmail: "Mail",
+    jobs: "Jobs",
+    productivity: "Tasks",
+    approvals: "Approvals",
+    system: "System"
+  };
+  return labels[category] || category;
+}
+
+function needsYouItems() {
+  const approvals = (state.data.approvals && state.data.approvals.approvals) || [];
+  const dueFollowups = followups().filter((item) => ["DETECTED", "DRAFTED"].includes(item.status));
+  const items = [];
+  if (approvals.length) items.push({ nav: "approvals", text: approvals.length === 1 ? "1 action needs your OK before anything is sent." : `${approvals.length} actions need your OK before anything is sent.` });
+  if (pendingTasks().length) items.push({ nav: "tasks", text: pendingTasks().length === 1 ? "1 task is waiting." : `${pendingTasks().length} tasks are waiting.` });
+  if (dueFollowups.length) items.push({ nav: "followups", text: dueFollowups.length === 1 ? "1 sent email still has no reply." : `${dueFollowups.length} sent emails still have no reply.` });
+  if (failedEvents().length) items.push({ nav: "health", text: failedEvents().length === 1 ? "1 recent automation failed." : `${failedEvents().length} recent automations failed.` });
+  return items;
+}
+
 function renderCommand() {
   const status = state.data.status || {};
   const stats = (state.data.health && state.data.health.stats) || {};
@@ -275,47 +372,62 @@ function renderCommand() {
   const dueFollowups = followups().filter((item) => ["DETECTED", "DRAFTED"].includes(item.status));
   const important = emails().filter((item) => item.category === "important" || item.requiresResponse).slice(0, 5);
   const upcoming = calendarEvents().slice(0, 4);
-  const active = status.paused ? 0 : WORKFLOWS.length;
+  const needsYou = needsYouItems();
   return `
     <div class="page-head">
-      <div class="page-kicker">Command Center</div>
+      <div class="page-kicker">Home</div>
       <h1>${greeting()}</h1>
-      <p>${esc(new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" }))} · ${status.paused ? "Automation is paused" : "System operational"} · ${esc(activityCopy(status))}</p>
+      <p>${esc(new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" }))} · ${status.paused ? "Automatic work is paused" : "NEXUS is running on this computer"} · ${esc(activityCopy(status))}</p>
+    </div>
+    <div class="layout-2">
+      <section class="panel explain-card">
+        <h2>What NEXUS does</h2>
+        <ul class="plain-list">
+          <li>Checks your Gmail and shows a short summary of new mail.</li>
+          <li>Finds recent jobs from alerts and public boards. You apply yourself.</li>
+          <li>Keeps your tasks and reminds you when they are due.</li>
+          <li>Asks you before any email is sent or any job is submitted.</li>
+        </ul>
+      </section>
+      <section class="panel explain-card">
+        <h2>Right now</h2>
+        <p class="now-line">${esc(activityCopy(status))}</p>
+        ${needsYou.length ? needsYou.map((item) => `<button class="need-item" data-nav="${item.nav}">${esc(item.text)}</button>`).join("") : `<p class="muted">Nothing needs you right now.</p>`}
+      </section>
     </div>
     <div class="metric-rail">
-      ${metric("Active automations", active, status.paused ? "Paused" : "Registered workflows")}
-      ${metric("Tasks pending", pendingTasks().length, "From reminders")}
-      ${metric("Emails processed", stats.processedEmails ?? 0, "Stored mailbox records")}
-      ${metric("Pending approvals", stats.pendingApprovals ?? 0, "Gated actions")}
-      ${metric("Upcoming reminders", stats.reminders ?? pendingTasks().length, "Pending reminders")}
-      ${metric("Failed executions", failedEvents().length, "Latest activity page")}
+      ${metric("Tasks waiting", pendingTasks().length, "Open Tasks to add or finish one")}
+      ${metric("Mail checked", stats.processedEmails ?? 0, "Messages NEXUS has already read")}
+      ${metric("Needs your OK", stats.pendingApprovals ?? 0, "Send or submit stays blocked until you approve")}
+      ${metric("Follow-ups", dueFollowups.length, "Sent mail with no reply yet")}
+      ${metric("Jobs to review", ((state.data.hunt && state.data.hunt.jobs) || []).length, "Recent posts from the latest job search")}
+      ${metric("Problems", failedEvents().length, "Failed automations in recent activity")}
     </div>
     <div class="quick">
-      <button class="btn" data-nav="assistant">Ask NEXUS</button>
-      <button class="btn" data-nav="tasks">Create task</button>
-      <button class="btn" data-action="productivity">Run workflow</button>
-      <button class="btn" data-action="poll">Check inbox</button>
-      <button class="btn" data-nav="hunt">Latest jobs</button>
-      <button class="btn primary" data-action="briefing">Generate briefing</button>
+      <button class="btn primary" data-nav="assistant">Ask a question</button>
+      <button class="btn" data-nav="tasks">Add a task</button>
+      <button class="btn" data-action="poll">Check mail now</button>
+      <button class="btn" data-nav="hunt">See latest jobs</button>
+      <button class="btn" data-action="briefing">Make today's briefing</button>
     </div>
     <div class="layout-2">
       <section class="panel">
-        <h2>Activity stream</h2>
+        <h2>What just happened</h2>
         <div class="feed">${events().slice(0, 10).map((item) => `
           <button class="feed-item" data-event="${esc(item.id)}">
             <span class="dot ${item.status === "failed" ? "bad" : item.status === "started" ? "warn" : "ok"}"></span>
-            <div><strong>${esc(item.title)}</strong><div class="muted">${esc(item.description)}</div></div>
+            <div><strong>${esc(prettyEventTitle(item.title))}</strong><div class="muted">${esc(item.description)}</div></div>
             <div>${pill(item.status)}<div class="muted">${esc(when(item.createdAt))}</div></div>
-          </button>`).join("") || empty("No automation events recorded yet.")}</div>
+          </button>`).join("") || empty("NEXUS has not recorded any activity yet.")}</div>
       </section>
       <section class="panel">
-        <h2>Intelligence</h2>
+        <h2>Today</h2>
         <div class="stack">
-          <button class="intel-item" data-nav="briefing"><span></span><div><strong>Today's briefing</strong><div class="muted">${esc(briefing && briefing.content ? briefing.content.slice(0, 220) : "No morning briefing stored yet.")}</div></div></button>
-          <button class="intel-item" data-nav="tasks"><span></span><div><strong>Important tasks</strong><div class="muted">${pendingTasks().slice(0, 3).map((item) => esc(item.title)).join(" · ") || "No pending tasks."}</div></div></button>
-          <button class="intel-item" data-nav="calendar"><span></span><div><strong>Upcoming calendar</strong><div class="muted">${upcoming[0] ? esc(upcoming[0].title + " · " + when(upcoming[0].startsAt)) : "No upcoming events."}</div></div></button>
-          <button class="intel-item" data-nav="followups"><span></span><div><strong>Follow-ups</strong><div class="muted">${dueFollowups.length ? dueFollowups.length + " waiting" : "None waiting"}</div></div></button>
-          <div><strong>Important mail</strong>${important.map((email) => `<button class="list-item" data-email="${esc(email.gmailId)}" data-nav="email"><div>${esc(email.subject)}</div><div class="muted">${esc(email.sender)}</div></button>`).join("") || '<div class="muted">No important emails in the latest inbox slice.</div>'}</div>
+          <button class="intel-item" data-nav="briefing"><span></span><div><strong>Today's briefing</strong><div class="muted">${esc(briefing && briefing.content ? briefing.content.slice(0, 220) : "No briefing yet. Click Make today's briefing.")}</div></div></button>
+          <button class="intel-item" data-nav="tasks"><span></span><div><strong>Your tasks</strong><div class="muted">${pendingTasks().slice(0, 3).map((item) => esc(item.title)).join(" · ") || "No tasks waiting."}</div></div></button>
+          <button class="intel-item" data-nav="calendar"><span></span><div><strong>Coming up</strong><div class="muted">${upcoming[0] ? esc(upcoming[0].title + " · " + when(upcoming[0].startsAt)) : "No upcoming events."}</div></div></button>
+          <button class="intel-item" data-nav="followups"><span></span><div><strong>Waiting for a reply</strong><div class="muted">${dueFollowups.length ? dueFollowups.length + " conversations" : "None waiting"}</div></div></button>
+          <div><strong>Important mail</strong>${important.map((email) => `<button class="list-item" data-email="${esc(email.gmailId)}" data-nav="email"><div>${esc(email.subject)}</div><div class="muted">${esc(email.sender)}</div></button>`).join("") || '<div class="muted">No important mail in the latest check.</div>'}</div>
         </div>
       </section>
     </div>`;
@@ -324,11 +436,11 @@ function renderCommand() {
 function commandSteps() {
   const phase = state.commandPhase;
   const items = [
-    ["planning", "Understanding request"],
-    ["planned", "Planning actions"],
-    ["awaiting", "Awaiting approval if necessary"],
-    ["executing", "Executing"],
-    ["done", "Showing results"]
+    ["planning", "Reading your question"],
+    ["planned", "Choosing what to do"],
+    ["awaiting", "Waiting if your OK is needed"],
+    ["executing", "Doing the work"],
+    ["done", "Showing the answer"]
   ];
   const order = ["idle", "planning", "planned", "awaiting", "executing", "done", "error"];
   const current = order.indexOf(phase);
@@ -354,9 +466,9 @@ function renderAssistant() {
   ];
   const answer = state.commandResult || "Ask something like “Summarize my unread emails”. The answer will show here.";
   return `
-    <div class="page-head"><div class="page-kicker">AI Assistant</div><h1>Ask NEXUS</h1><p>Ask in plain language. NEXUS will answer from your stored mail, tasks, jobs, and approvals. Nothing is sent or submitted without approval.</p></div>
+    <div class="page-head"><div class="page-kicker">Ask NEXUS</div><h1>Ask NEXUS</h1><p>Ask in normal language. NEXUS answers from your mail, tasks, jobs, and approvals. It will not send mail or submit a job unless you approve that first.</p></div>
     <section class="command-hero">
-      <div class="muted">Type a command and press Enter</div>
+      <div class="muted">Type what you want, then press Enter. The answer appears below.</div>
       <input id="commandInput" placeholder="Summarize my unread emails" value="${esc(state.commandInput || "")}" />
       <div class="row">
         <button class="btn primary" data-action="run-command">Ask NEXUS</button>
@@ -397,17 +509,17 @@ function timelineEvents() {
 function renderTimeline() {
   const items = timelineEvents();
   return `
-    <div class="page-head"><div class="page-kicker">Operations</div><h1>Automation Timeline</h1><p>Structured events from the local activity store. Open a row for execution metadata.</p></div>
+    <div class="page-head"><div class="page-kicker">Activity</div><h1>What NEXUS did</h1><p>This is the history of automatic work: mail checks, job hunts, reminders, and approvals. Click a row to see the details.</p></div>
     <div class="row">
       <input class="field" id="timelineQuery" value="${esc(state.timelineQuery)}" placeholder="Search events" />
       <input class="field" id="timelineFrom" type="date" value="${esc(state.timelineFrom)}" />
       <input class="field" id="timelineTo" type="date" value="${esc(state.timelineTo)}" />
-      <select id="timelineCategory"><option value="all">All categories</option>${["gmail", "jobs", "productivity", "approvals", "system"].map((item) => `<option value="${item}" ${state.timelineCategory === item ? "selected" : ""}>${item}</option>`).join("")}</select>
-      <select id="timelineStatus"><option value="all">All statuses</option>${["started", "succeeded", "failed", "skipped"].map((item) => `<option value="${item}" ${state.timelineStatus === item ? "selected" : ""}>${item}</option>`).join("")}</select>
+      <select id="timelineCategory"><option value="all">All types</option>${["gmail", "jobs", "productivity", "approvals", "system"].map((item) => `<option value="${item}" ${state.timelineCategory === item ? "selected" : ""}>${categoryLabel(item)}</option>`).join("")}</select>
+      <select id="timelineStatus"><option value="all">All statuses</option>${["started", "succeeded", "failed", "skipped"].map((item) => `<option value="${item}" ${state.timelineStatus === item ? "selected" : ""}>${statusLabel(item)}</option>`).join("")}</select>
     </div>
     <section class="panel table-wrap">
       <table><thead><tr><th>Event</th><th>Category</th><th>Status</th><th>When</th></tr></thead><tbody>
-        ${items.map((item) => `<tr data-event="${esc(item.id)}" style="cursor:pointer"><td><strong>${esc(item.title)}</strong><div class="muted">${esc(item.description)}</div></td><td>${esc(item.category)}</td><td>${pill(item.status)}</td><td>${esc(when(item.createdAt))}</td></tr>`).join("") || `<tr><td colspan="4">${empty("No events match these filters.")}</td></tr>`}
+        ${items.map((item) => `<tr data-event="${esc(item.id)}" style="cursor:pointer"><td><strong>${esc(prettyEventTitle(item.title))}</strong><div class="muted">${esc(item.description)}</div></td><td>${esc(categoryLabel(item.category))}</td><td>${pill(item.status)}</td><td>${esc(when(item.createdAt))}</td></tr>`).join("") || `<tr><td colspan="4">${empty("No activity matches these filters.")}</td></tr>`}
       </tbody></table>
     </section>`;
 }
@@ -426,10 +538,10 @@ function renderWorkflows() {
     return `<path d="M ${x1} ${y1} C ${mid} ${y1}, ${mid} ${y2}, ${x2} ${y2}" fill="none" stroke="currentColor" stroke-width="1.4"/>`;
   }).join("");
   return `
-    <div class="page-head"><div class="page-kicker">Workflows</div><h1>Registered automations</h1><p>This canvas shows the automations that actually run in NEXUS. There is no separate visual programming runtime, so the graph is a live map of registered handlers.</p></div>
+    <div class="page-head"><div class="page-kicker">Automations</div><h1>Jobs NEXUS runs for you</h1><p>These are the automatic jobs. Pick one to see what it does, or run it now. Sending mail and submitting jobs still need your approval.</p></div>
     <div class="layout-3">
       <section class="panel">
-        <h2>Node library</h2>
+        <h2>Automatic jobs</h2>
         ${groups.map((group) => `<div class="muted" style="margin:8px 0 6px">${esc(group)}</div>${WORKFLOWS.filter((node) => node.group === group).map((node) => `<button class="btn lib-item ${state.workflowSelected === node.id ? "primary" : ""}" data-workflow="${node.id}">${esc(node.title)}</button>`).join("")}`).join("")}
       </section>
       <div>
@@ -449,12 +561,12 @@ function renderWorkflows() {
         </div>
       </div>
       <section class="panel">
-        <h2>Node configuration</h2>
+        <h2>What this job does</h2>
         <p><strong>${esc(selected.title)}</strong></p>
-        <p class="muted">Runs through the existing backend handler for ${esc(selected.id)}.</p>
-        <button class="btn primary" data-action="${selected.run}">Run this workflow</button>
-        <h2 style="margin-top:18px">Execution console</h2>
-        <pre class="brief-block muted">${esc(state.commandResult || "No workflow run in this session.")}</pre>
+        <p class="muted">${esc(selected.does || "This job runs a registered NEXUS action.")}</p>
+        <button class="btn primary" data-action="${selected.run}">Run this now</button>
+        <h2 style="margin-top:18px">Last result</h2>
+        <pre class="brief-block muted">${esc(state.commandResult || "Nothing has been run from this page yet.")}</pre>
       </section>
     </div>`;
 }
@@ -464,30 +576,119 @@ function taskItems() {
   return reminders().filter((item) => !q || `${item.title} ${item.notes || ""}`.toLowerCase().includes(q));
 }
 
+function istYmd(date = new Date()) {
+  return date.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
+
+function addIstDays(ymd, days) {
+  const date = new Date(`${ymd}T12:00:00+05:30`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+}
+
+function istWeekday(ymd) {
+  return new Date(`${ymd}T12:00:00+05:30`).toLocaleDateString("en-US", { timeZone: "Asia/Kolkata", weekday: "short" });
+}
+
+function istAt(ymd, hm) {
+  return new Date(`${ymd}T${hm}:00+05:30`);
+}
+
+function nextMondayYmd(today = istYmd()) {
+  let ymd = addIstDays(today, 1);
+  while (istWeekday(ymd) !== "Mon") ymd = addIstDays(ymd, 1);
+  return ymd;
+}
+
+function taskDueDate() {
+  const today = istYmd();
+  if (state.taskWhen === "hour") return new Date(Date.now() + 60 * 60 * 1000);
+  if (state.taskWhen === "evening") {
+    const evening = istAt(today, "18:00");
+    return evening.getTime() > Date.now() + 5 * 60 * 1000 ? evening : istAt(addIstDays(today, 1), "18:00");
+  }
+  if (state.taskWhen === "tomorrow") return istAt(addIstDays(today, 1), "09:00");
+  if (state.taskWhen === "week") return istAt(nextMondayYmd(today), "09:00");
+  const date = state.taskDate || addIstDays(today, 1);
+  const time = state.taskTime || "09:00";
+  return istAt(date, time);
+}
+
+function taskWhenButtons() {
+  const eveningToday = istAt(istYmd(), "18:00").getTime() > Date.now() + 5 * 60 * 1000;
+  const options = [
+    ["hour", "In 1 hour"],
+    ["evening", eveningToday ? "This evening" : "Tomorrow evening"],
+    ["tomorrow", "Tomorrow 9 AM"],
+    ["week", "Next Monday"],
+    ["custom", "Pick date"]
+  ];
+  return options.map(([id, label]) => `<button class="btn ${state.taskWhen === id ? "primary" : ""}" data-task-when="${id}">${label}</button>`).join("");
+}
+
 function renderTasks() {
   const items = taskItems();
   const pending = items.filter((item) => item.status === "pending");
   const done = items.filter((item) => item.status !== "pending");
+  const due = taskDueDate();
+  const dueLabel = Number.isNaN(due.getTime()) ? "Pick a valid date and time." : when(due.toISOString());
+  if (!state.taskDate) state.taskDate = addIstDays(istYmd(), 1);
   return `
-    <div class="page-head"><div class="page-kicker">Tasks</div><h1>Task manager</h1><p>Reminders are the task records stored by NEXUS. Create a task to schedule a local notification. Press N to focus the create field.</p></div>
+    <div class="page-head"><div class="page-kicker">Tasks</div><h1>Tasks</h1><p>Write what you need to do, pick when you want a reminder, then press Enter. NEXUS will notify you at that time.</p></div>
+    <section class="panel task-create">
+      <div class="task-create-main">
+        <input class="field" id="taskTitle" placeholder="What do you need to do?" value="${esc(state.taskDraft)}" autocomplete="off" />
+        <button class="btn primary" data-action="create-task">Add task</button>
+      </div>
+      <div class="task-when">${taskWhenButtons()}</div>
+      ${state.taskWhen === "custom" ? `<div class="task-custom">
+        <label>Date <input class="field" id="taskDate" type="date" value="${esc(state.taskDate)}" /></label>
+        <label>Time <input class="field" id="taskTime" type="time" value="${esc(state.taskTime || "09:00")}" /></label>
+      </div>` : ""}
+      <div class="task-due-hint">Reminder: ${esc(dueLabel)}</div>
+      ${state.taskError ? `<div class="error-box">${esc(state.taskError)}</div>` : ""}
+    </section>
     <div class="row">
       <button class="btn ${state.taskView === "list" ? "primary" : ""}" data-task-view="list">List</button>
       <button class="btn ${state.taskView === "kanban" ? "primary" : ""}" data-task-view="kanban">Kanban</button>
-      <input class="field" id="taskQuery" value="${esc(state.taskQuery)}" placeholder="Filter tasks" />
+      <input class="field" id="taskQuery" value="${esc(state.taskQuery)}" placeholder="Search tasks" />
     </div>
-    <section class="panel">
-      <div class="row">
-        <input class="field" id="taskTitle" placeholder="Follow up with recruiter" />
-        <input class="field" id="taskDue" type="datetime-local" />
-        <button class="btn primary" data-action="create-task">Create task</button>
-      </div>
-    </section>
     ${state.taskView === "kanban" ? `<div class="kanban">
       <div class="kanban-col"><h3>PENDING</h3>${pending.map((item) => `<button class="btn kanban-card" data-task="${esc(item.id)}">${esc(item.title)}<div class="muted">${esc(when(item.dueAt))}</div></button>`).join("") || empty("None")}</div>
       <div class="kanban-col"><h3>DONE</h3>${done.map((item) => `<button class="btn kanban-card" data-task="${esc(item.id)}">${esc(item.title)}</button>`).join("") || empty("None")}</div>
     </div>` : `<section class="panel table-wrap"><table><thead><tr><th>Task</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
-      ${items.map((item) => `<tr><td><button class="btn ghost" data-task="${esc(item.id)}">${esc(item.title)}</button><div class="muted">${esc(item.notes || "")}</div></td><td>${esc(when(item.dueAt))}</td><td>${pill(item.status)}</td><td>${item.status === "pending" ? `<button class="btn" data-done="${esc(item.id)}">Done</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="4">${empty("No tasks yet.")}</td></tr>`}
+      ${items.map((item) => `<tr><td><button class="btn ghost" data-task="${esc(item.id)}">${esc(item.title)}</button><div class="muted">${esc(item.notes || "")}</div></td><td>${esc(when(item.dueAt))}</td><td>${pill(item.status)}</td><td>${item.status === "pending" ? `<button class="btn" data-done="${esc(item.id)}">Done</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="4">${empty("No tasks yet. Add one above.")}</td></tr>`}
     </tbody></table></section>`}`;
+}
+
+async function createTask() {
+  const title = (($("taskTitle") && $("taskTitle").value) || state.taskDraft || "").trim();
+  state.taskDraft = title;
+  if ($("taskDate")) state.taskDate = $("taskDate").value;
+  if ($("taskTime")) state.taskTime = $("taskTime").value;
+  if (!title) {
+    state.taskError = "Write the task first.";
+    renderPage();
+    if ($("taskTitle")) $("taskTitle").focus();
+    return;
+  }
+  const due = taskDueDate();
+  if (Number.isNaN(due.getTime())) {
+    state.taskError = "Pick a valid date and time.";
+    renderPage();
+    return;
+  }
+  await api("/reminders", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title, dueAt: due.toISOString() })
+  });
+  state.taskDraft = "";
+  state.taskError = "";
+  toast("Task added · " + when(due.toISOString()));
+  await refresh();
+  renderPage();
+  if ($("taskTitle")) $("taskTitle").focus();
 }
 
 function renderEmail() {
@@ -505,11 +706,11 @@ function renderEmail() {
   const counts = {};
   all.forEach((email) => { counts[email.category || "unclassified"] = (counts[email.category || "unclassified"] || 0) + 1; });
   return `
-    <div class="page-head"><div class="page-kicker">Email Intelligence</div><h1>Inbox intelligence</h1><p>Inbox records show classification and summaries. Full message bodies stay off this screen.</p></div>
+    <div class="page-head"><div class="page-kicker">Inbox</div><h1>Your mail</h1><p>NEXUS reads new mail and shows a short summary here. Full email text stays in Gmail. Open a message to see what it is about and whether a reply looks needed.</p></div>
     <div class="row">
-      ${[["inbox", "Inbox"], ["processed", "Processed"], ["classified", "Classifications"], ["important", "Important"], ["drafts", "Drafts"], ["followups", "Follow-ups"]].map(([id, label]) => `<button class="btn ${state.emailFilter === id ? "primary" : ""}" data-email-filter="${id}">${label}</button>`).join("")}
+      ${[["inbox", "Recent mail"], ["processed", "Already checked"], ["classified", "Mail types"], ["important", "Important"], ["drafts", "Drafts"], ["followups", "Follow-ups"]].map(([id, label]) => `<button class="btn ${state.emailFilter === id ? "primary" : ""}" data-email-filter="${id}">${label}</button>`).join("")}
     </div>
-    ${state.emailFilter === "classified" ? `<section class="panel"><h2>AI classifications in the latest inbox slice</h2><div class="row">${Object.entries(counts).map(([key, value]) => `<span class="pill info">${esc(key)} ${value}</span>`).join("") || empty("No classifications yet.")}</div></section>` : ""}
+    ${state.emailFilter === "classified" ? `<section class="panel"><h2>How recent mail was sorted</h2><div class="row">${Object.entries(counts).map(([key, value]) => `<span class="pill info">${esc(key)} ${value}</span>`).join("") || empty("No mail has been sorted yet.")}</div></section>` : ""}
     ${state.emailFilter === "followups" ? `<section class="panel"><p>Follow-up work lives on the Follow-ups page.</p><button class="btn" data-nav="followups">Open Follow-ups</button></section>` : ""}
     ${state.emailFilter === "drafts" ? `<div class="split">
       <div class="list-pane">${drafts().map((draft) => `<button class="list-item ${String(state.selectedDraft) === String(draft.id) ? "active" : ""}" data-draft="${esc(draft.id)}"><strong>${esc(draft.subject)}</strong><div class="muted">${esc(draft.to_address)} · ${esc(draft.status)}</div></button>`).join("") || empty("No drafts.")}</div>
@@ -517,23 +718,23 @@ function renderEmail() {
         <div class="pill warn">${esc(selectedDraft.status)}</div>
         <h2 style="margin:10px 0 4px;text-transform:none;letter-spacing:0;color:var(--text);font-size:20px">${esc(selectedDraft.subject)}</h2>
         <div class="muted">${esc(selectedDraft.to_address)}</div>
-        <p class="muted">Reply draft editor. Sending still requires approval.</p>
+        <p class="muted">This is a saved reply draft. Nothing is sent until you approve it.</p>
         <textarea id="draftBody" rows="10" readonly>${esc(selectedDraft.body || "")}</textarea>
-        <p class="muted">This build exposes draft content for review. There is no draft-edit API on /drafts, so edits stay in the Approvals flow after a follow-up or job draft is created.</p>
+        <p class="muted">Review the draft here. To send it, open Approvals and approve that request.</p>
       ` : empty("Select a draft.")}</div>
     </div>` : state.emailFilter === "followups" ? "" : `
     <div class="split">
       <div class="list-pane">${inbox.map((email) => `<button class="list-item ${selected && selected.gmailId === email.gmailId ? "active" : ""}" data-email="${esc(email.gmailId)}"><strong>${esc(email.subject)}</strong><div class="muted">${esc(email.sender)}</div></button>`).join("") || empty("No emails in this view.")}</div>
       <div class="detail-pane">${selected ? `
-        ${pill(selected.category || "unclassified")}
+        ${pill((selected.category || "unclassified").replaceAll("_", " "))}
         <h2 style="margin:10px 0 4px;text-transform:none;letter-spacing:0;color:var(--text);font-size:20px">${esc(selected.subject)}</h2>
         <div class="muted">${esc(selected.sender)} · ${esc(when(selected.receivedAt))}</div>
-        <h2 style="margin-top:16px">AI summary</h2>
-        <p>${esc(selected.summary || "No AI summary stored.")}</p>
-        <h2>Snippet</h2>
-        <p class="muted">${esc(selected.snippet || "Snippet not stored.")}</p>
-        <div class="muted">Suggested action: ${selected.requiresResponse ? "Review stored drafts and Approvals before any send." : "No reply required."}</div>
-        <p class="muted">Original mailbox bodies are not returned by GET /emails.</p>
+        <h2 style="margin-top:16px">Short summary</h2>
+        <p>${esc(selected.summary || "No summary saved yet.")}</p>
+        <h2>Opening lines</h2>
+        <p class="muted">${esc(selected.snippet || "No preview saved.")}</p>
+        <div class="muted">${selected.requiresResponse ? "This mail may need a reply. Check Drafts and Approvals before anything is sent." : "No reply looks needed."}</div>
+        <p class="muted">The full email stays in Gmail. This page only shows the summary.</p>
       ` : empty("Select an email.")}</div>
     </div>`}`;
 }
@@ -550,18 +751,19 @@ function renderFollowups() {
   const settings = (state.data.followups && state.data.followups.settings) || {};
   const detail = state.followupDetail;
   return `
-    <div class="page-head"><div class="page-kicker">Follow-ups</div><h1>Follow-ups</h1><p>Unanswered sent mail. Drafts still require approval before send.</p></div>
+    <div class="page-head"><div class="page-kicker">Follow-ups</div><h1>Mail waiting for a reply</h1><p>NEXUS watches mail you sent. If nobody replies, it can draft a follow-up. The draft is not sent until you approve it.</p></div>
     <div class="row">
-      <button class="btn" data-action="followup-scan">Scan sent mail</button>
-      ${["all", "due", "upcoming", "snoozed", "drafted"].map((id) => `<button class="btn ${state.followupFilter === id ? "primary" : ""}" data-followup-filter="${id}">${id}</button>`).join("")}
+      <button class="btn" data-action="followup-scan">Check sent mail now</button>
+      ${[["all", "All"], ["due", "Due now"], ["upcoming", "Coming later"], ["snoozed", "Snoozed"], ["drafted", "Draft ready"]].map(([id, label]) => `<button class="btn ${state.followupFilter === id ? "primary" : ""}" data-followup-filter="${id}">${label}</button>`).join("")}
     </div>
-    <section class="panel row">
-      <input class="field" id="followupFirstDays" type="number" value="${esc(settings.firstDays || 2)}" />
-      <input class="field" id="followupSecondDays" type="number" value="${esc(settings.secondDays || 4)}" />
-      <input class="field" id="followupFinalDays" type="number" value="${esc(settings.finalDays || 7)}" />
-      <select id="followupDayMode"><option value="calendar">Calendar days</option><option value="business" ${settings.dayMode === "business" ? "selected" : ""}>Business days</option></select>
-      <input class="field" id="followupLookbackDays" type="number" value="${esc(settings.lookbackDays || 90)}" />
-      <button class="btn" data-action="save-followup-settings">Save intervals</button>
+    <section class="panel followup-settings">
+      <h2>When to remind you</h2>
+      <label>First reminder after <input class="field" id="followupFirstDays" type="number" value="${esc(settings.firstDays || 2)}" /> days</label>
+      <label>Second reminder after <input class="field" id="followupSecondDays" type="number" value="${esc(settings.secondDays || 4)}" /> days</label>
+      <label>Last reminder after <input class="field" id="followupFinalDays" type="number" value="${esc(settings.finalDays || 7)}" /> days</label>
+      <label>Count <select id="followupDayMode"><option value="calendar">every day</option><option value="business" ${settings.dayMode === "business" ? "selected" : ""}>weekdays only</option></select></label>
+      <label>Look back <input class="field" id="followupLookbackDays" type="number" value="${esc(settings.lookbackDays || 90)}" /> days</label>
+      <button class="btn" data-action="save-followup-settings">Save reminder timing</button>
     </section>
     <section class="panel table-wrap"><table><thead><tr><th>Status</th><th>Subject</th><th>Due</th><th></th></tr></thead><tbody>
       ${items.map((item) => `<tr><td>${pill(item.status)}</td><td>${esc(item.subject)}<div class="muted">${esc(item.toAddress || "")}</div></td><td>${esc(when(item.suggestedAt))}</td><td class="row">
@@ -573,7 +775,7 @@ function renderFollowups() {
     </tbody></table></section>
     <section class="panel">
       <h2>Draft editor</h2>
-      <pre class="brief-block muted" id="followupOriginal">${esc(detail && detail.original ? [detail.original.subject, detail.original.toAddress, detail.original.snippet].filter(Boolean).join("\n") : "Select View to inspect the original sent-mail snippet.")}</pre>
+      <pre class="brief-block muted" id="followupOriginal">${esc(detail && detail.original ? [detail.original.subject, detail.original.toAddress, detail.original.snippet].filter(Boolean).join("\n") : "Click View on a row to see the original sent mail.")}</pre>
       <input class="field" id="followupDraftSubject" placeholder="Draft subject" value="${esc(detail && detail.draft ? detail.draft.subject || "" : "")}" />
       <textarea id="followupDraftBody" rows="6" placeholder="Generated follow-up draft">${esc(detail && detail.draft ? detail.draft.body || "" : "")}</textarea>
       <button class="btn" data-action="save-followup-draft">Save draft edits</button>
@@ -586,6 +788,18 @@ function jobItems() {
 }
 
 function huntJobs() { return (state.data.hunt && state.data.hunt.jobs) || []; }
+
+function sourceLabel(source) {
+  const value = String(source || "job");
+  const labels = {
+    "linkedin-alert": "LinkedIn alert",
+    "gmail-alert": "Job alert email",
+    remotive: "Remotive",
+    jobicy: "Jobicy",
+    remoteok: "RemoteOK"
+  };
+  return labels[value] || value.replaceAll("-", " ");
+}
 
 function ageLabel(minutes, source) {
   const prefix = String(source || "").includes("alert") ? "alert " : "";
@@ -600,25 +814,25 @@ function renderHunt() {
   const hunt = state.data.hunt || { jobs: [], lastRunAt: null, intervalMinutes: 5, maxAgeHours: 48 };
   const jobs = huntJobs();
   return `
-    <div class="page-head"><div class="page-kicker">Job Hunt</div><h1>Latest jobs for you</h1><p>NEXUS checks your job alerts and public boards every ${esc(hunt.intervalMinutes || 5)} minutes. Only recent posts from the last ${esc(hunt.maxAgeHours || 48)} hours stay here. You apply yourself.</p></div>
+    <div class="page-head"><div class="page-kicker">Latest jobs</div><h1>Latest jobs for you</h1><p>NEXUS looks for new jobs every ${esc(hunt.intervalMinutes || 5)} minutes from your alert emails and public boards. Only posts from the last ${esc(hunt.maxAgeHours || 48)} hours stay here. Open the job and apply yourself.</p></div>
     <div class="metric-rail">
-      ${metric("Ready to review", jobs.length)}
-      ${metric("Last hunt", hunt.lastRunAt ? when(hunt.lastRunAt) : "Not yet")}
-      ${metric("Check every", (hunt.intervalMinutes || 5) + " min")}
+      ${metric("Ready to review", jobs.length, "Fresh jobs waiting for you")}
+      ${metric("Last check", hunt.lastRunAt ? when(hunt.lastRunAt) : "Not yet")}
+      ${metric("Checks every", (hunt.intervalMinutes || 5) + " min")}
     </div>
     <div class="row">
-      <button class="btn primary" data-action="hunt-scan">Hunt now</button>
-      <button class="btn" data-nav="jobs">Open tracker</button>
+      <button class="btn primary" data-action="hunt-scan">Find jobs now</button>
+      <button class="btn" data-nav="jobs">Open job tracker</button>
     </div>
     <section class="panel">
-      ${jobs.map((job) => `<div class="hunt-item"><span class="hunt-score">${esc(job.score ?? 0)}%</span><div>
+      ${jobs.map((job) => `<div class="hunt-item"><div class="hunt-score"><strong>${esc(job.score ?? 0)}%</strong><div class="muted">match</div></div><div>
         <strong>${esc(job.title)}</strong>
-        <div class="muted">${esc(job.company || "")}${job.location ? " · " + esc(job.location) : ""} · ${esc(ageLabel(job.ageMinutes, job.source))} · ${esc(job.source || "job")}</div>
+        <div class="muted">${esc(job.company || "")}${job.location ? " · " + esc(job.location) : ""} · ${esc(ageLabel(job.ageMinutes, job.source))} · ${esc(sourceLabel(job.source))}</div>
         <div class="row">
-          ${job.applyUrl ? `<a class="btn primary" href="${esc(job.applyUrl)}" target="_blank" rel="noopener noreferrer">Apply</a>` : `<span class="muted">No apply link</span>`}
-          <button class="btn" data-hunt-track="${esc(job.id)}">Save / track</button>
+          ${job.applyUrl ? `<a class="btn primary" href="${esc(job.applyUrl)}" target="_blank" rel="noopener noreferrer">Open and apply</a>` : `<span class="muted">No apply link</span>`}
+          <button class="btn" data-hunt-track="${esc(job.id)}">Save to tracker</button>
         </div>
-      </div></div>`).join("") || empty("No fresh jobs yet. Click Hunt now.")}
+      </div></div>`).join("") || empty("No fresh jobs yet. Click Find jobs now.")}
     </section>
     <p class="muted">Public listings credit Remotive, Jobicy, and RemoteOK and link back to the original post.</p>`;
 }
@@ -633,7 +847,7 @@ function renderJobs() {
   const interviews = calendarEvents().filter((event) => /interview|assessment/i.test(event.title));
   const deadlines = jobs.filter((job) => job.deadlineAt);
   return `
-    <div class="page-head"><div class="page-kicker">Recruiting</div><h1>Job Tracker CRM</h1><p>Applications come from stored job records. Submit remains approval-gated.</p></div>
+    <div class="page-head"><div class="page-kicker">Job tracker</div><h1>Jobs you are tracking</h1><p>Save a job here after you find it. Update the status as you apply, interview, or hear back. NEXUS will not submit an application unless you approve that.</p></div>
     <div class="metric-rail">
       ${metric("Total", tracker.stats.total || jobs.length)}
       ${metric("In progress", tracker.stats.inProgress || 0)}
@@ -644,7 +858,7 @@ function renderJobs() {
     </div>
     <div class="muted">Application-to-interview: ${analytics.missing && analytics.missing.applicationToInterview ? "n/a" : analytics.applicationToInterview} · Response rate: ${analytics.missing && analytics.missing.responseRate ? "n/a" : analytics.responseRate}</div>
     <div class="row">
-      <button class="btn" data-action="tracker-sync">Sync Gmail</button>
+      <button class="btn" data-action="tracker-sync">Update from Gmail</button>
       <button class="btn ${state.jobView === "kanban" ? "primary" : ""}" data-job-view="kanban">Kanban</button>
       <button class="btn ${state.jobView === "table" ? "primary" : ""}" data-job-view="table">Table</button>
       <button class="btn" data-action="new-job">New application</button>
@@ -657,7 +871,7 @@ function renderJobs() {
         <input class="field" id="trackerCompany" placeholder="Company" value="${esc(selected ? selected.company || "" : "")}" />
         <input class="field" id="trackerUrl" placeholder="Job URL" value="${esc(selected ? selected.url || "" : "")}" />
         <input class="field" id="trackerLocation" placeholder="Location" value="${esc(selected ? selected.location || "" : "")}" />
-        <input class="field" id="trackerDeadline" placeholder="Deadline ISO date, if known" value="${esc(selected ? selected.deadlineAt || "" : "")}" />
+        <input class="field" id="trackerDeadline" placeholder="Deadline, if you know it" value="${esc(selected ? selected.deadlineAt || "" : "")}" />
         <input class="field" id="trackerRecruiter" placeholder="Recruiter name" value="${esc(selected ? selected.recruiterName || "" : "")}" />
         <input class="field" id="trackerRecruiterEmail" placeholder="Recruiter email" value="${esc(selected ? selected.recruiterEmail || "" : "")}" />
         <input class="field" id="applyUrl" placeholder="Application form URL" />
@@ -677,7 +891,7 @@ function renderJobs() {
         ${scored.map((job) => `<div class="feed-item"><span>${esc(job.score ?? 0)}%</span><div><strong>${esc(job.title)}</strong><div class="row">
           <button class="btn" data-cover="${esc(job.id)}">Cover letter</button>
           <button class="btn" data-resume="${esc(job.id)}">Resume draft</button>
-          <button class="btn" data-apply="${esc(job.id)}">Fill form</button>
+          <button class="btn" data-apply="${esc(job.id)}">Prepare apply form</button>
         </div></div></div>`).join("") || empty("No scored jobs yet.")}
         <h2>Interview calendar</h2>
         ${interviews.map((event) => `<div class="muted">${esc(event.title)} · ${esc(when(event.startsAt))}</div>`).join("") || empty("No interview events stored.")}
@@ -721,20 +935,20 @@ function renderCalendar() {
     return true;
   });
   return `
-    <div class="page-head"><div class="page-kicker">Calendar</div><h1>Calendar</h1><p>${state.data.calendar && state.data.calendar.icsConfigured ? "Google Calendar ICS is configured." : "Add GOOGLE_CALENDAR_ICS_URL in .env to sync Google Calendar."} The API currently returns upcoming events. There is no event-edit endpoint, so existing events can be inspected but not patched.</p></div>
+    <div class="page-head"><div class="page-kicker">Calendar</div><h1>Calendar</h1><p>${state.data.calendar && state.data.calendar.icsConfigured ? "Your Google Calendar is connected. NEXUS shows upcoming events here." : "Google Calendar is not connected yet. You can still add local events below."} Click an event to read it. Existing Google events cannot be edited here.</p></div>
     <div class="row">
       <button class="btn ${state.calView === "month" ? "primary" : ""}" data-cal-view="month">Month</button>
       <button class="btn ${state.calView === "week" ? "primary" : ""}" data-cal-view="week">Week</button>
       <button class="btn ${state.calView === "day" ? "primary" : ""}" data-cal-view="day">Day</button>
-      <button class="btn" data-action="calendar-sync">Sync Google ICS</button>
+      <button class="btn" data-action="calendar-sync">Refresh from Google</button>
     </div>
     ${state.calView === "month" ? `<div class="cal-grid">${cells.join("")}</div>` : `<section class="panel">${visible.map((event) => `<button class="feed-item" data-cal-event="${esc(event.id)}"><span></span><div><strong>${esc(event.title)}</strong><div class="muted">${esc(when(event.startsAt))}${event.location ? " · " + esc(event.location) : ""}</div></div></button>`).join("") || empty("No events in this view.")}</section>`}
     <section class="panel row">
       <input class="field" id="eventTitle" placeholder="Interview with Acme" />
-      <input class="field" id="eventStart" type="datetime-local" />
+      <label class="muted">When <input class="field" id="eventStart" type="datetime-local" /></label>
       <button class="btn primary" data-action="create-event">Add event</button>
     </section>
-    <section class="panel"><h2>Upcoming reminders</h2>${remindersList.map((item) => `<div>${esc(item.title)} · ${esc(when(item.dueAt))}</div>`).join("") || empty("No pending reminders.")}</section>`;
+    <section class="panel"><h2>Task reminders</h2>${remindersList.map((item) => `<div>${esc(item.title)} · ${esc(when(item.dueAt))}</div>`).join("") || empty("No task reminders waiting.")}</section>`;
 }
 
 function refList(items) {
@@ -746,13 +960,13 @@ function renderBriefing() {
   const morning = briefing.morning;
   const structured = morning && morning.structured ? morning.structured : null;
   return `
-    <div class="page-head"><div class="page-kicker">Daily Briefing</div><h1>Executive briefing</h1><p>Loaded from stored briefing history. Opening this page does not auto-generate a new briefing.</p></div>
+    <div class="page-head"><div class="page-kicker">Daily briefing</div><h1>Today's briefing</h1><p>This page shows the last saved summary of your mail, tasks, jobs, and calendar. Opening the page does not create a new one. Click a button when you want a fresh briefing.</p></div>
     <div class="row">
-      <button class="btn primary" data-action="briefing">Generate briefing</button>
-      <button class="btn" data-action="evening">Generate evening recap</button>
-      <button class="btn" data-action="summary">Generate summary</button>
+      <button class="btn primary" data-action="briefing">Make morning briefing</button>
+      <button class="btn" data-action="evening">Make evening recap</button>
+      <button class="btn" data-action="summary">Make daily summary</button>
     </div>
-    <section class="panel"><h2>Morning</h2><pre class="brief-block">${esc(morning ? morning.content : "No morning briefing stored yet.")}</pre></section>
+    <section class="panel"><h2>Morning</h2><pre class="brief-block">${esc(morning ? morning.content : "No morning briefing yet. Click Make morning briefing.")}</pre></section>
     ${structured ? `<div class="layout-2">
       <section class="panel"><h2>Important emails</h2>${refList(structured.email && structured.email.important)}</section>
       <section class="panel"><h2>Tasks</h2>${refList(structured.tasks && structured.tasks.today)}</section>
@@ -761,8 +975,8 @@ function renderBriefing() {
       <section class="panel"><h2>Follow-ups</h2>${refList(structured.email && structured.email.dueFollowups)}</section>
       <section class="panel"><h2>Automation health</h2>${refList(structured.system && structured.system.failures)}</section>
     </div>` : ""}
-    <section class="panel"><h2>Evening</h2><pre class="brief-block muted">${esc(briefing.evening ? briefing.evening.content : "No evening recap stored yet.")}</pre></section>
-    <section class="panel"><h2>Daily summary</h2><pre class="brief-block muted">${esc((state.data.summary && state.data.summary.summary) || "No summary yet.")}</pre></section>`;
+    <section class="panel"><h2>Evening</h2><pre class="brief-block muted">${esc(briefing.evening ? briefing.evening.content : "No evening recap yet.")}</pre></section>
+    <section class="panel"><h2>Daily summary</h2><pre class="brief-block muted">${esc((state.data.summary && state.data.summary.summary) || "No daily summary yet.")}</pre></section>`;
 }
 
 function rangedEvents() {
@@ -786,20 +1000,20 @@ function renderAnalytics() {
   const saved = (evening && evening.evening && evening.evening.estimatedTimeSavedMinutes)
     || (morning && morning.evening && morning.evening.estimatedTimeSavedMinutes);
   return `
-    <div class="page-head"><div class="page-kicker">Analytics</div><h1>Analytics</h1><p>Values are computed from the latest API payloads. Missing denominators stay n/a. Time saved appears only when a stored briefing snapshot includes the estimate.</p></div>
+    <div class="page-head"><div class="page-kicker">Numbers</div><h1>How things are going</h1><p>These numbers come from mail NEXUS has already checked, recent automation results, and jobs you are tracking. If a number cannot be calculated yet, it shows n/a.</p></div>
     <div class="row">
       ${[["7", "7 days"], ["30", "30 days"], ["all", "All loaded"]].map(([id, label]) => `<button class="btn ${state.analyticsRange === id ? "primary" : ""}" data-analytics-range="${id}">${label}</button>`).join("")}
     </div>
     <div class="metric-rail">
-      ${metric("Inbox slice", slice.length, "GET /emails latest records")}
-      ${metric("Succeeded events", succeeded)}
-      ${metric("Failed events", failed)}
+      ${metric("Recent mail", slice.length, "Messages in the latest inbox check")}
+      ${metric("Finished OK", succeeded)}
+      ${metric("Failed", failed)}
       ${metric("Success rate", succeeded + failed ? Math.round((succeeded / (succeeded + failed)) * 100) + "%" : "n/a")}
       ${metric("Applications", analytics.total ?? 0)}
-      ${metric("Time saved", saved == null ? "n/a" : saved + " min", saved == null ? "No stored briefing estimate" : "From stored briefing snapshot")}
+      ${metric("Time saved", saved == null ? "n/a" : saved + " min", saved == null ? "Shown after a briefing estimates it" : "From the latest briefing")}
     </div>
     <section class="panel">
-      <h2>Email classifications in the latest inbox slice</h2>
+      <h2>Mail types in the latest check</h2>
       <div class="chart">${Object.entries(counts).map(([key, value]) => `<div class="bar" title="${esc(key)}: ${value}" style="height:${Math.round((value / max) * 100)}%"></div>`).join("") || empty("No email classifications yet.")}</div>
       <div class="row">${Object.entries(counts).map(([key, value]) => `<span class="muted">${esc(key)} ${value}</span>`).join("")}</div>
     </section>
@@ -812,29 +1026,29 @@ function renderHealth() {
   const status = state.data.status || {};
   const failed = failedEvents();
   return `
-    <div class="page-head"><div class="page-kicker">Automation Health</div><h1>Operations monitor</h1><p>Live runtime and stored activity. Dedicated retry APIs are not part of this build, so recovery re-runs registered safe workflows only.</p></div>
+    <div class="page-head"><div class="page-kicker">System status</div><h1>Is NEXUS working?</h1><p>This page shows whether mail, AI, and automatic jobs are running. If something failed, you can run that job again from here. Sending and submitting still need your approval.</p></div>
     <div class="metric-rail">
-      ${metric("System", status.paused ? "Paused" : "Running")}
-      ${metric("Scheduler", status.paused ? "Paused" : "Every 15 min")}
-      ${metric("Gmail", health.gmailReady ? "Online" : "Offline")}
-      ${metric("AI requests today", health.groq && health.groq.dayRequests != null ? health.groq.dayRequests : "n/a")}
-      ${metric("Database emails", health.stats ? health.stats.storedEmails : "n/a")}
-      ${metric("Last error", status.lastError ? "Present" : "None")}
+      ${metric("NEXUS", status.paused ? "Paused" : "Running")}
+      ${metric("Auto check", status.paused ? "Paused" : "On a timer")}
+      ${metric("Gmail", health.gmailReady ? "Connected" : "Not connected")}
+      ${metric("AI uses today", health.groq && health.groq.dayRequests != null ? health.groq.dayRequests : "n/a")}
+      ${metric("Saved mail", health.stats ? health.stats.storedEmails : "n/a")}
+      ${metric("Last error", status.lastError ? "Yes" : "None")}
     </div>
     ${status.lastError ? `<div class="error-box">${esc(status.lastError)}</div>` : ""}
-    <section class="panel"><h2>Recent failures</h2>${failed.map((item) => `<button class="feed-item" data-event="${esc(item.id)}"><span class="dot bad"></span><div><strong>${esc(item.title)}</strong><div class="muted">${esc(item.description)}</div></div><div class="muted">${esc(when(item.createdAt))}</div></button>`).join("") || empty("No failed events in the latest activity page.")}</section>
+    <section class="panel"><h2>Recent problems</h2>${failed.map((item) => `<button class="feed-item" data-event="${esc(item.id)}"><span class="dot bad"></span><div><strong>${esc(prettyEventTitle(item.title))}</strong><div class="muted">${esc(item.description)}</div></div><div class="muted">${esc(when(item.createdAt))}</div></button>`).join("") || empty("No recent problems.")}</section>
     <section class="panel">
-      <h2>Safe recovery</h2>
-      <p class="muted">These retries call existing workflow handlers. Send and submit stay behind approval and environment flags.</p>
+      <h2>Try again</h2>
+      <p class="muted">These buttons rerun a safe automatic job. They do not send mail or submit a job by themselves.</p>
       <div class="row">
-        <button class="btn" data-action="poll">Retry Gmail poll</button>
-        <button class="btn" data-action="productivity">Retry productivity cycle</button>
-        <button class="btn" data-action="followup-scan">Retry follow-up scan</button>
-        <button class="btn" data-action="tracker-sync">Retry job tracker sync</button>
+        <button class="btn" data-action="poll">Check mail again</button>
+        <button class="btn" data-action="productivity">Update jobs and reminders</button>
+        <button class="btn" data-action="followup-scan">Check unanswered mail</button>
+        <button class="btn" data-action="tracker-sync">Update job tracker</button>
       </div>
     </section>
-    <section class="panel table-wrap"><h2>Recent tasks</h2><table><thead><tr><th>Task</th><th>Status</th><th>Started</th></tr></thead><tbody>
-      ${((status.recentTasks) || []).map((task) => `<tr><td>${esc(task.taskType)}</td><td>${pill(task.status)}</td><td>${esc(when(task.startedAt))}${task.errorText ? `<div class="muted">${esc(task.errorText)}</div>` : ""}</td></tr>`).join("") || `<tr><td colspan="3">${empty("No task history.")}</td></tr>`}
+    <section class="panel table-wrap"><h2>Recent automatic jobs</h2><table><thead><tr><th>Job</th><th>Status</th><th>Started</th></tr></thead><tbody>
+      ${((status.recentTasks) || []).map((task) => `<tr><td>${esc(taskTypeLabel(task.taskType))}</td><td>${pill(task.status)}</td><td>${esc(when(task.startedAt))}${task.errorText ? `<div class="muted">${esc(task.errorText)}</div>` : ""}</td></tr>`).join("") || `<tr><td colspan="3">${empty("No automatic job history yet.")}</td></tr>`}
     </tbody></table></section>`;
 }
 
@@ -842,21 +1056,21 @@ function renderApprovals() {
   const approvals = (state.data.approvals && state.data.approvals.approvals) || [];
   const status = state.data.status || {};
   return `
-    <div class="page-head"><div class="page-kicker">Approvals</div><h1>Approval Center</h1><p>NEXUS asks here before sending mail or submitting a job. Nothing leaves this machine until you approve, and even then send/submit stays off unless you enabled it in settings.</p></div>
-    <div class="muted" style="margin-bottom:12px">Send allowed: ${status.allowSend ? "yes" : "no"} · Job submit allowed: ${status.allowJobSubmit ? "yes" : "no"}</div>
+    <div class="page-head"><div class="page-kicker">Approvals</div><h1>Things waiting for your OK</h1><p>NEXUS asks here before sending mail or submitting a job. Nothing leaves this computer until you approve. Even after approve, sending stays off unless that permission is turned on in Settings.</p></div>
+    <div class="muted" style="margin-bottom:12px">Sending mail is ${status.allowSend ? "allowed" : "blocked"} · Job submit is ${status.allowJobSubmit ? "allowed" : "blocked"}</div>
     <div class="stack">
       ${approvals.map((item) => `<section class="panel approval-card">
         <div class="row" style="justify-content:space-between;align-items:flex-start">
           <div>
             <button class="btn ghost" data-approval="${esc(item.id)}">${esc(item.title || item.actionType)}</button>
             <p>${esc(item.description || item.actionSummary || "")}</p>
-            <p><strong>Why approval?</strong> ${esc(item.why || item.riskExplanation || "This action can leave your mailbox or submit something outside NEXUS.")}</p>
-            <p class="muted"><strong>If you approve:</strong> ${esc(item.ifApproved || "The action runs only if the matching safety flag is enabled.")}</p>
+            <p><strong>Why is NEXUS asking?</strong> ${esc(item.why || item.riskExplanation || "This would send something outside NEXUS.")}</p>
+            <p class="muted"><strong>If you approve:</strong> ${esc(item.ifApproved || "The action runs only if sending is allowed in Settings.")}</p>
             <p class="muted">Asked ${esc(when(item.requestedAt))}</p>
           </div>
-          <div class="row"><button class="btn primary" data-approve="${esc(item.id)}">Approve</button><button class="btn danger" data-reject="${esc(item.id)}">Reject</button></div>
+          <div class="row"><button class="btn primary" data-approve="${esc(item.id)}">Yes, approve</button><button class="btn danger" data-reject="${esc(item.id)}">No, reject</button></div>
         </div>
-      </section>`).join("") || `<section class="panel">${empty("No pending approvals. NEXUS will ask here before sending mail or submitting a job.")}</section>`}
+      </section>`).join("") || `<section class="panel">${empty("Nothing is waiting. NEXUS will ask here before sending mail or submitting a job.")}</section>`}
     </div>`;
 }
 
@@ -864,15 +1078,16 @@ function renderSettings() {
   const profile = (state.data.profile && state.data.profile.profile) || {};
   const status = state.data.status || {};
   return `
-    <div class="page-head"><div class="page-kicker">Settings</div><h1>Settings</h1><p>Local profile, service controls, and safety gates. Credentials stay in .env.</p></div>
+    <div class="page-head"><div class="page-kicker">Settings</div><h1>Settings</h1><p>Start, pause, or stop NEXUS here. Your profile helps job matching. Passwords and keys stay on this computer, not on this page.</p></div>
     <div class="row">
       <button class="btn primary" data-action="resume">Start / Resume</button>
-      <button class="btn" data-action="pause">Pause</button>
-      <button class="btn danger" data-action="stop">Stop</button>
+      <button class="btn" data-action="pause">Pause automatic work</button>
+      <button class="btn danger" data-action="stop">Stop NEXUS</button>
       <button class="btn" data-action="poll">Check mail now</button>
     </div>
     <section class="panel stack">
-      <div class="muted">Send allowed: ${status.allowSend ? "yes" : "no"} · Job submit allowed: ${status.allowJobSubmit ? "yes" : "no"}</div>
+      <div class="muted">NEXUS is ${status.paused ? "paused" : "running"}. Sending mail is ${status.allowSend ? "allowed" : "blocked"}. Job submit is ${status.allowJobSubmit ? "allowed" : "blocked"}.</div>
+      <h2>Your profile</h2>
       <input class="field" id="profileName" placeholder="Full name" value="${esc(profile.fullName || "")}" />
       <input class="field" id="profileEmail" placeholder="Email" value="${esc(profile.email || "")}" />
       <input class="field" id="profilePhone" placeholder="Phone" value="${esc(profile.phone || "")}" />
@@ -1004,8 +1219,7 @@ async function runAction(action) {
       try { await api("/stop", { method: "POST" }); } catch (error) {}
       toast("Service stopped");
     } else if (action === "create-task") {
-      await api("/reminders", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: $("taskTitle").value, dueAt: new Date($("taskDue").value).toISOString() }) });
-      toast("Task created");
+      await createTask();
     } else if (action === "create-event") {
       await api("/calendar", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: $("eventTitle").value, startsAt: $("eventStart").value }) });
       toast("Event added");
@@ -1223,7 +1437,7 @@ function bindCanvas() {
 }
 
 document.addEventListener("click", async (event) => {
-  const target = event.target.closest("[data-nav],[data-action],[data-email],[data-email-filter],[data-followup-filter],[data-followup-view],[data-followup-draft],[data-followup-snooze],[data-followup-dismiss],[data-tracker-open],[data-hunt-track],[data-job-view],[data-task-view],[data-cal-view],[data-done],[data-approve],[data-reject],[data-cover],[data-resume],[data-apply],[data-event],[data-approval],[data-note],[data-command],[data-workflow],[data-canvas],[data-palette],[data-example],[data-draft],[data-task],[data-cal-event],[data-analytics-range],#paletteBtn,#themeBtn,#collapseBtn,#mobileNavBtn,#notifyBtn,#sidebarScrim");
+  const target = event.target.closest("[data-nav],[data-action],[data-email],[data-email-filter],[data-followup-filter],[data-followup-view],[data-followup-draft],[data-followup-snooze],[data-followup-dismiss],[data-tracker-open],[data-hunt-track],[data-job-view],[data-task-view],[data-task-when],[data-cal-view],[data-done],[data-approve],[data-reject],[data-cover],[data-resume],[data-apply],[data-event],[data-approval],[data-note],[data-command],[data-workflow],[data-canvas],[data-palette],[data-example],[data-draft],[data-task],[data-cal-event],[data-analytics-range],#paletteBtn,#themeBtn,#collapseBtn,#mobileNavBtn,#notifyBtn,#sidebarScrim");
   if (!target) {
     if (event.target.id === "paletteOverlay") closePalette();
     if (!$("drawer").contains(event.target) && event.target.id !== "notifyBtn") $("drawer").classList.remove("open");
@@ -1242,6 +1456,14 @@ document.addEventListener("click", async (event) => {
   if (target.dataset.followupFilter) { state.followupFilter = target.dataset.followupFilter; renderPage(); return; }
   if (target.dataset.jobView) { state.jobView = target.dataset.jobView; renderPage(); return; }
   if (target.dataset.taskView) { state.taskView = target.dataset.taskView; renderPage(); return; }
+  if (target.dataset.taskWhen) {
+    state.taskWhen = target.dataset.taskWhen;
+    state.taskError = "";
+    if (state.taskWhen === "custom" && !state.taskDate) state.taskDate = addIstDays(istYmd(), 1);
+    renderPage();
+    if ($("taskTitle")) $("taskTitle").focus();
+    return;
+  }
   if (target.dataset.calView) { state.calView = target.dataset.calView; renderPage(); return; }
   if (target.dataset.analyticsRange) { state.analyticsRange = target.dataset.analyticsRange; renderPage(); return; }
   if (target.dataset.workflow) { state.workflowSelected = target.dataset.workflow; renderPage(); return; }
@@ -1275,8 +1497,8 @@ document.addEventListener("click", async (event) => {
     const approvals = (state.data.approvals && state.data.approvals.approvals) || [];
     const due = followups().filter((item) => ["DETECTED", "DRAFTED"].includes(item.status));
     const notes = recentNotifications().slice(0, 12);
-    openDrawer(`<h2>Notifications</h2>
-      <p class="muted">${approvals.length} approval${approvals.length === 1 ? "" : "s"} waiting · ${due.length} follow-up${due.length === 1 ? "" : "s"} · ${failedEvents().length} failed event${failedEvents().length === 1 ? "" : "s"}</p>
+    openDrawer(`<h2>What needs you</h2>
+      <p class="muted">${approvals.length} waiting for your OK · ${due.length} follow-up${due.length === 1 ? "" : "s"} · ${failedEvents().length} problem${failedEvents().length === 1 ? "" : "s"}</p>
       ${approvals.slice(0, 3).map((item) => `<button class="note-item" data-nav="approvals"><strong>${esc(item.title)}</strong><div class="muted">${esc(item.description || item.why || "")}</div></button>`).join("")}
       ${notes.map((item) => `<button class="note-item" data-note="${esc(item.id)}" data-nav="${notificationNav(item)}"><strong>${esc(item.title)}</strong><div>${esc(item.body)}</div><div class="muted">${esc(when(item.createdAt))}</div></button>`).join("") || `<p class="muted">No recent notifications.</p>`}
       <div class="row"><button class="btn" data-nav="approvals">Open approvals</button><button class="btn" data-nav="tasks">Open tasks</button></div>`);
@@ -1344,7 +1566,7 @@ document.addEventListener("click", async (event) => {
     if (target.dataset.event) {
       const data = await api("/activity/" + target.dataset.event);
       const item = data.event;
-      openDrawer(`<h2>${esc(item.title)}</h2><p>${esc(item.description)}</p><p>${pill(item.status)} · ${esc(when(item.createdAt))}</p><p class="muted">Source ${esc(item.sourceModule || "—")}</p><p class="muted">Execution ${esc(item.executionId || "none")}</p><p class="muted">Related ${esc(item.relatedId || "none")}</p><pre class="brief-block muted">${esc(JSON.stringify(item.metadata || {}, null, 2))}</pre><button class="btn" data-nav="${eventNav(item)}">Open related page</button>`);
+      openDrawer(`<h2>${esc(prettyEventTitle(item.title))}</h2><p>${esc(item.description)}</p><p>${pill(item.status)} · ${esc(when(item.createdAt))}</p><button class="btn" data-nav="${eventNav(item)}">Open related page</button>`);
     }
     if (target.dataset.calEvent) {
       const item = calendarEvents().find((row) => row.id === target.dataset.calEvent);
@@ -1354,7 +1576,7 @@ document.addEventListener("click", async (event) => {
       const data = await api("/approvals/" + target.dataset.approval);
       const history = await api("/approvals/" + target.dataset.approval + "/history");
       const approval = data.approval;
-      openDrawer(`<h2>${esc(approval.title || approval.actionType)}</h2><p>${esc(approval.description || "")}</p><p><strong>Why approval?</strong> ${esc(approval.why || approval.riskExplanation || "")}</p><p class="muted"><strong>If you approve:</strong> ${esc(approval.ifApproved || "")}</p><pre class="brief-block muted">${esc((history.history || []).map((item) => item.summary).join("\n"))}</pre><div class="row"><button class="btn primary" data-approve="${esc(approval.id)}">Approve</button><button class="btn danger" data-reject="${esc(approval.id)}">Reject</button></div>`);
+      openDrawer(`<h2>${esc(approval.title || approval.actionType)}</h2><p>${esc(approval.description || "")}</p><p><strong>Why is NEXUS asking?</strong> ${esc(approval.why || approval.riskExplanation || "")}</p><p class="muted"><strong>If you approve:</strong> ${esc(approval.ifApproved || "")}</p><pre class="brief-block muted">${esc((history.history || []).map((item) => item.summary).join("\n"))}</pre><div class="row"><button class="btn primary" data-approve="${esc(approval.id)}">Yes, approve</button><button class="btn danger" data-reject="${esc(approval.id)}">No, reject</button></div>`);
     }
   } catch (error) {
     toast(error.message);
@@ -1365,6 +1587,14 @@ document.addEventListener("input", (event) => {
   if (event.target.id === "timelineQuery") { state.timelineQuery = event.target.value; renderPage(); }
   if (event.target.id === "paletteInput") renderPalette();
   if (event.target.id === "taskQuery") { state.taskQuery = event.target.value; renderPage(); }
+  if (event.target.id === "taskTitle") { state.taskDraft = event.target.value; state.taskError = ""; }
+  if (event.target.id === "taskDate" || event.target.id === "taskTime") {
+    if (event.target.id === "taskDate") state.taskDate = event.target.value;
+    if (event.target.id === "taskTime") state.taskTime = event.target.value;
+    const hint = document.querySelector(".task-due-hint");
+    const due = taskDueDate();
+    if (hint) hint.textContent = "Reminder: " + (Number.isNaN(due.getTime()) ? "Pick a valid date and time." : when(due.toISOString()));
+  }
   if (event.target.id === "jobQuery") { state.jobQuery = event.target.value; renderPage(); }
   if (event.target.id === "globalSearch" && ["email", "jobs", "tasks", "command"].includes(state.page)) {
     if (state.page === "email") state.emailFilter = "inbox";
@@ -1388,6 +1618,13 @@ document.addEventListener("keydown", (event) => {
     closeMobileNav();
   }
   if (event.key === "Enter" && event.target.id === "commandInput") runCommand(event.target.value);
+  if (event.key === "Enter" && ["taskTitle", "taskDate", "taskTime"].includes(event.target.id)) {
+    event.preventDefault();
+    createTask().catch((error) => {
+      state.taskError = error.message;
+      renderPage();
+    });
+  }
   if (event.key === "Enter" && event.target.id === "paletteInput") {
     const item = ($("paletteList")._items || [])[0];
     closePalette();
@@ -1402,6 +1639,7 @@ window.addEventListener("hashchange", () => {
   state.page = currentPage();
   setChrome();
   renderPage();
+  if (state.page === "tasks" && $("taskTitle")) $("taskTitle").focus();
 });
 
 restorePrefs();

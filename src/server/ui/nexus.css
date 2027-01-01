@@ -367,7 +367,9 @@ tr:hover td { background: var(--elevated); }
   font-family: var(--mono);
   color: var(--accent);
   padding-top: 2px;
+  min-width: 52px;
 }
+.hunt-score .muted { font-family: var(--font); font-size: 11px; }
 .quick { display: flex; flex-wrap: wrap; gap: 8px; }
 .split { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 0; min-height: 560px; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; background: var(--surface); }
 .list-pane { border-right: 1px solid var(--border); overflow: auto; }
@@ -428,6 +430,31 @@ tr:hover td { background: var(--elevated); }
 .chart { display: flex; align-items: flex-end; gap: 6px; height: 148px; padding-top: 8px; }
 .bar { flex: 1; background: var(--accent); min-height: 2px; opacity: 0.82; }
 .brief-block { white-space: pre-wrap; line-height: 1.5; }
+.task-create { display: grid; gap: 10px; }
+.task-create-main { display: flex; gap: 8px; align-items: center; }
+.task-create-main .field { flex: 1; min-width: 0; }
+.task-when { display: flex; flex-wrap: wrap; gap: 6px; }
+.task-custom { display: flex; flex-wrap: wrap; gap: 10px; }
+.task-custom label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+.task-custom .field { width: auto; min-width: 160px; }
+.task-due-hint { color: var(--muted); font-size: 13px; }
+.explain-card h2 { margin-bottom: 8px; }
+.plain-list { margin: 0; padding-left: 18px; color: var(--text); line-height: 1.55; }
+.now-line { margin: 0 0 10px; font-size: 15px; }
+.need-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin-bottom: 6px;
+  border: 1px solid var(--border);
+  background: var(--elevated);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+}
+.followup-settings { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+.followup-settings h2 { width: 100%; }
+.followup-settings label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+.followup-settings .field, .followup-settings select { width: auto; min-width: 88px; }
 .assistant-answer-panel { margin-top: 12px; }
 .assistant-answer {
   white-space: pre-wrap;
