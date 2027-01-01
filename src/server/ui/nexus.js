@@ -87,6 +87,7 @@ const state = {
   timelineTo: "",
   analyticsRange: "30",
   commandPhase: "idle",
+  commandInput: "",
   commandResult: "",
   commandError: "",
   commandPlan: null,
@@ -351,26 +352,32 @@ function renderAssistant() {
     "Find failed automations",
     "Show my upcoming interviews"
   ];
+  const answer = state.commandResult || "Ask something like “Summarize my unread emails”. The answer will show here.";
   return `
-    <div class="page-head"><div class="page-kicker">AI Assistant</div><h1>Ask NEXUS</h1><p>Commands run through the existing planner and registered actions only. Nothing is sent or submitted without approval.</p></div>
+    <div class="page-head"><div class="page-kicker">AI Assistant</div><h1>Ask NEXUS</h1><p>Ask in plain language. NEXUS will answer from your stored mail, tasks, jobs, and approvals. Nothing is sent or submitted without approval.</p></div>
     <section class="command-hero">
-      <div class="muted">Command input <span class="kbd">Enter</span> · Palette <span class="kbd">Ctrl K</span></div>
-      <input id="commandInput" placeholder="Summarize my unread emails" />
+      <div class="muted">Type a command and press Enter</div>
+      <input id="commandInput" placeholder="Summarize my unread emails" value="${esc(state.commandInput || "")}" />
       <div class="row">
-        <button class="btn primary" data-action="run-command">Run command</button>
+        <button class="btn primary" data-action="run-command">Ask NEXUS</button>
         ${examples.map((item) => `<button class="btn ghost" data-example="${esc(item)}">${esc(item)}</button>`).join("")}
       </div>
     </section>
     <div class="steps">${commandSteps()}</div>
-    <section class="panel">
-      <h2>Result</h2>
+    <section class="panel assistant-answer-panel">
+      <h2>Answer</h2>
       ${state.commandError ? `<div class="error-box">${esc(state.commandError)}</div>` : ""}
-      <pre class="brief-block muted">${esc(state.commandResult || "No command has been executed in this session.")}</pre>
+      <div class="assistant-answer">${esc(answer)}</div>
     </section>
     <section class="panel table-wrap">
       <h2>Recent commands</h2>
-      <table><thead><tr><th>Input</th><th>Intent</th><th>Status</th><th>When</th></tr></thead><tbody>
-        ${history.slice(0, 12).map((item) => `<tr><td>${esc(item.userInput || item.input || "Command")}</td><td>${esc(item.intent || "")}</td><td>${pill(item.status)}</td><td>${esc(when(item.createdAt))}</td></tr>`).join("") || `<tr><td colspan="4">${empty("No command history yet.")}</td></tr>`}
+      <table><thead><tr><th>You asked</th><th>Answer</th><th>Status</th><th>When</th></tr></thead><tbody>
+        ${history.slice(0, 12).map((item) => `<tr>
+          <td><button class="btn ghost" data-command="${esc(item.id)}">${esc(item.userInput || item.input || "Command")}</button></td>
+          <td class="muted">${esc((item.reply || item.resultSummary || item.intent || "").slice(0, 180))}</td>
+          <td>${pill(item.status)}</td>
+          <td>${esc(when(item.createdAt))}</td>
+        </tr>`).join("") || `<tr><td colspan="4">${empty("No command history yet.")}</td></tr>`}
       </tbody></table>
     </section>`;
 }
@@ -1078,12 +1085,13 @@ async function runAction(action) {
 
 async function runCommand(input) {
   if (!input.trim()) return;
+  state.commandInput = input.trim();
   state.commandPhase = "planning";
   state.commandError = "";
-  state.commandResult = "Sending the request to the local command planner.";
+  state.commandResult = "Working on your request...";
   renderPage();
   try {
-    const planned = await api("/command", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input }) });
+    const planned = await api("/command", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ input: state.commandInput }) });
     state.commandPlan = planned.plan || null;
     state.commandPhase = "planned";
     if (planned.requiresConfirmation) {
@@ -1100,13 +1108,13 @@ async function runCommand(input) {
       renderPage();
       const confirmed = await api("/command", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ commandId: planned.commandId, confirm: true }) });
       state.commandPhase = "done";
-      state.commandResult = confirmed.message || JSON.stringify(confirmed.result || confirmed, null, 2);
+      state.commandResult = confirmed.message || "Done.";
     } else {
       state.commandPhase = "executing";
       renderPage();
       state.commandPhase = planned.status === "unknown" || planned.status === "failed" ? "error" : "done";
-      state.commandResult = planned.message || JSON.stringify(planned.result || planned, null, 2);
-      if (state.commandPhase === "error") state.commandError = state.commandResult;
+      state.commandResult = planned.message || "No answer came back.";
+      if (state.commandPhase === "error") state.commandError = "";
     }
     await refresh();
   } catch (error) {
@@ -1130,7 +1138,7 @@ function paletteItems(query) {
   trackerJobs().forEach((job) => items.push({ label: "Job: " + job.title, run: () => { state.selectedJob = job.id; go("jobs"); } }));
   ((state.data.commands && state.data.commands.commands) || []).forEach((item) => items.push({
     label: "Command: " + (item.userInput || item.intent || "History"),
-    run: () => { state.commandResult = item.resultSummary || item.status; go("assistant"); }
+    run: () => { state.commandInput = item.userInput || ""; state.commandResult = item.reply || item.resultSummary || item.status; state.commandPhase = "done"; go("assistant"); }
   }));
   return items.filter((item) => !q || item.label.toLowerCase().includes(q)).slice(0, 14);
 }
@@ -1215,7 +1223,7 @@ function bindCanvas() {
 }
 
 document.addEventListener("click", async (event) => {
-  const target = event.target.closest("[data-nav],[data-action],[data-email],[data-email-filter],[data-followup-filter],[data-followup-view],[data-followup-draft],[data-followup-snooze],[data-followup-dismiss],[data-tracker-open],[data-hunt-track],[data-job-view],[data-task-view],[data-cal-view],[data-done],[data-approve],[data-reject],[data-cover],[data-resume],[data-apply],[data-event],[data-approval],[data-note],[data-workflow],[data-canvas],[data-palette],[data-example],[data-draft],[data-task],[data-cal-event],[data-analytics-range],#paletteBtn,#themeBtn,#collapseBtn,#mobileNavBtn,#notifyBtn,#sidebarScrim");
+  const target = event.target.closest("[data-nav],[data-action],[data-email],[data-email-filter],[data-followup-filter],[data-followup-view],[data-followup-draft],[data-followup-snooze],[data-followup-dismiss],[data-tracker-open],[data-hunt-track],[data-job-view],[data-task-view],[data-cal-view],[data-done],[data-approve],[data-reject],[data-cover],[data-resume],[data-apply],[data-event],[data-approval],[data-note],[data-command],[data-workflow],[data-canvas],[data-palette],[data-example],[data-draft],[data-task],[data-cal-event],[data-analytics-range],#paletteBtn,#themeBtn,#collapseBtn,#mobileNavBtn,#notifyBtn,#sidebarScrim");
   if (!target) {
     if (event.target.id === "paletteOverlay") closePalette();
     if (!$("drawer").contains(event.target) && event.target.id !== "notifyBtn") $("drawer").classList.remove("open");
@@ -1237,7 +1245,19 @@ document.addEventListener("click", async (event) => {
   if (target.dataset.calView) { state.calView = target.dataset.calView; renderPage(); return; }
   if (target.dataset.analyticsRange) { state.analyticsRange = target.dataset.analyticsRange; renderPage(); return; }
   if (target.dataset.workflow) { state.workflowSelected = target.dataset.workflow; renderPage(); return; }
-  if (target.dataset.example) { go("assistant"); setTimeout(() => { if ($("commandInput")) $("commandInput").value = target.dataset.example; }, 0); return; }
+  if (target.dataset.example) { go("assistant"); runCommand(target.dataset.example); return; }
+  if (target.dataset.command) {
+    const item = ((state.data.commands && state.data.commands.commands) || []).find((row) => row.id === target.dataset.command);
+    if (item) {
+      state.commandInput = item.userInput || "";
+      state.commandResult = item.reply || item.resultSummary || item.status;
+      state.commandPhase = item.status === "unknown" || item.status === "failed" ? "error" : "done";
+      state.commandError = "";
+      go("assistant");
+      renderPage();
+    }
+    return;
+  }
   if (target.dataset.task) { openTask(target.dataset.task); return; }
   if (target.dataset.canvas) {
     if (target.dataset.canvas === "in") state.canvas.scale = Math.min(1.6, state.canvas.scale + 0.1);

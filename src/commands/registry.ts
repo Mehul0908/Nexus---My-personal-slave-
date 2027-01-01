@@ -1,6 +1,6 @@
 import type { AppConfig } from "../config/index.js";
 import { getStats, listRecentEmails, searchStoredEmails } from "../database/repositories.js";
-import { createReminder, listJobs, listUpcomingEvents } from "../database/productivity-repo.js";
+import { createReminder, listJobs, listReminders, listUpcomingEvents } from "../database/productivity-repo.js";
 import { approveAction, listApprovalsFiltered, listPendingApprovals, rejectAction } from "../services/approval-service.js";
 import { readTodaySummary } from "../services/daily-summary.js";
 import {
@@ -89,11 +89,15 @@ export async function executeRegisteredAction(
   if (action === "summarize_emails") {
     const today = todayKey(config.timezone);
     const recent = listRecentEmails(40);
-    const emails = (args.filter === "today" ? recent.filter((email) => email.receivedAt.slice(0, 10) === today) : recent).map(publicEmail);
-    const lines = emails.slice(0, 12).map((email) => `- [${email.category ?? "unclassified"}] ${email.subject} — ${email.sender}`);
+    const scoped = args.filter === "today" ? recent.filter((email) => email.receivedAt.slice(0, 10) === today) : recent;
+    const ordered = args.filter === "unread"
+      ? [...scoped.filter((email) => email.requiresResponse), ...scoped.filter((email) => !email.requiresResponse)]
+      : scoped;
+    const emails = ordered.map(publicEmail);
+    const lines = emails.slice(0, 12).map((email) => `- [${email.category ?? "unclassified"}] ${email.subject} — ${email.sender}${email.summary ? `: ${email.summary}` : ""}`);
     return {
-      summary: emails.length ? `Summarized ${emails.length} emails.` : "No stored emails to summarize.",
-      data: { summary: lines.length ? lines.join("\n") : "No stored emails.", emails }
+      summary: emails.length ? `Here is a summary of ${emails.length} stored emails.` : "No stored emails to summarize.",
+      data: { summary: lines.length ? lines.join("\n") : "No stored emails.", emails, filter: args.filter ?? "recent" }
     };
   }
 
@@ -196,7 +200,13 @@ export async function executeRegisteredAction(
 
   if (action === "productivity_summary") {
     const summary = readTodaySummary(config);
-    return { summary: "Loaded today's productivity summary.", data: { summary } };
+    const reminders = listReminders("pending").map((item) => ({
+      id: item.id,
+      title: item.title,
+      dueAt: item.dueAt,
+      status: item.status
+    }));
+    return { summary: "Loaded today's productivity summary.", data: { summary, reminders } };
   }
 
   if (action === "get_today_briefing") {

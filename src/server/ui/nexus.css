@@ -428,6 +428,13 @@ tr:hover td { background: var(--elevated); }
 .chart { display: flex; align-items: flex-end; gap: 6px; height: 148px; padding-top: 8px; }
 .bar { flex: 1; background: var(--accent); min-height: 2px; opacity: 0.82; }
 .brief-block { white-space: pre-wrap; line-height: 1.5; }
+.assistant-answer-panel { margin-top: 12px; }
+.assistant-answer {
+  white-space: pre-wrap;
+  line-height: 1.6;
+  color: var(--text);
+  font-size: 14px;
+}
 
 .canvas-wrap {
   position: relative;

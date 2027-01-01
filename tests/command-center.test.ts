@@ -46,6 +46,7 @@ describe("AI command center", () => {
     const tz = "Asia/Kolkata";
     expect(classifyCommandHeuristic("Show my important emails.", tz).intent).toBe("EMAIL_SEARCH");
     expect(classifyCommandHeuristic("Summarize today's emails.", tz).intent).toBe("EMAIL_SUMMARY");
+    expect(classifyCommandHeuristic("Summarize my unread emails", tz).parameters.filter).toBe("unread");
     expect(classifyCommandHeuristic("Find my pending approvals.", tz).intent).toBe("APPROVAL_LIST");
     expect(classifyCommandHeuristic("Show upcoming interviews.", tz).intent).toBe("CALENDAR_QUERY");
     expect(classifyCommandHeuristic("Find jobs matching my resume.", tz).intent).toBe("JOB_SEARCH");
@@ -177,12 +178,15 @@ describe("AI command center", () => {
       classifiedBy: "test"
     });
 
-    await handleUserCommand(config, { input: "Summarize today's emails." });
+    const summarized = await handleUserCommand(config, { input: "Summarize today's emails." });
+    expect(summarized.message).toContain("Status update");
+    expect(summarized.message).toContain("A short status note");
     const stored = listCommandHistory(10);
     expect(stored).toHaveLength(1);
     expect(stored[0]?.intent).toBe("EMAIL_SUMMARY");
     expect(stored[0]?.status).toBe("executed");
     expect(stored[0]?.userInput).toContain("Summarize");
+    expect(stored[0]?.resultSummary).toContain("Status update");
     expect(JSON.stringify(stored[0])).not.toContain("PRIVATE_EMAIL_BODY_TOKEN");
 
     const listed = getCommandHistoryList(10);

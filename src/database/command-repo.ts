@@ -39,7 +39,7 @@ export function createCommandHistory(input: {
       sanitizeUntrustedText(input.userInput, 500),
       input.intent,
       input.status,
-      input.resultSummary ? sanitizeUntrustedText(input.resultSummary, 300) : null,
+      input.resultSummary ? sanitizeUntrustedText(input.resultSummary, 4000) : null,
       input.plan ? JSON.stringify(input.plan) : null,
       ts,
       ts
@@ -54,7 +54,7 @@ export function updateCommandHistory(
 ): void {
   getDatabase()
     .prepare("UPDATE command_history SET status = ?, result_summary = ?, updated_at = ? WHERE id = ?")
-    .run(status, resultSummary ? sanitizeUntrustedText(resultSummary, 300) : null, nowIso(), id);
+    .run(status, resultSummary ? sanitizeUntrustedText(resultSummary, 4000) : null, nowIso(), id);
 }
 
 export function getCommandHistory(id: string): CommandHistoryRecord | undefined {

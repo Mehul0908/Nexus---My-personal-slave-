@@ -10,6 +10,7 @@ import {
 import { sanitizeUntrustedText } from "../security/untrusted-input.js";
 import { AppError, RateLimitError, ValidationError } from "../utils/errors.js";
 import { executeRegisteredAction } from "./registry.js";
+import { formatCommandReply } from "./reply.js";
 import { z } from "zod";
 
 const commandBodySchema = z
@@ -127,7 +128,8 @@ export async function handleUserCommand(config: AppConfig, rawBody: unknown): Pr
     }
     try {
       const executed = await executePlan(config, existing.plan);
-      updateCommandHistory(existing.id, "executed", executed.summary);
+      const reply = formatCommandReply(existing.intent, executed.summary, executed.data);
+      updateCommandHistory(existing.id, "executed", reply);
       return {
         commandId: existing.id,
         intent: existing.intent,
@@ -135,7 +137,7 @@ export async function handleUserCommand(config: AppConfig, rawBody: unknown): Pr
         requiresConfirmation: false,
         plan: existing.plan,
         result: executed.data,
-        message: executed.summary
+        message: reply
       };
     } catch (error) {
       updateCommandHistory(existing.id, "failed", error instanceof Error ? error.message : "Command failed.");
@@ -180,7 +182,7 @@ export async function handleUserCommand(config: AppConfig, rawBody: unknown): Pr
       status: "unknown",
       requiresConfirmation: false,
       plan,
-      message: "Unknown command. Say HELP to see supported commands."
+      message: formatCommandReply("UNKNOWN", "Unknown command.", { intent: "UNKNOWN" })
     };
   }
 
@@ -204,11 +206,12 @@ export async function handleUserCommand(config: AppConfig, rawBody: unknown): Pr
 
   try {
     const executed = await executePlan(config, plan);
+    const reply = formatCommandReply(plan.intent, executed.summary, executed.data);
     const commandId = createCommandHistory({
       userInput: input,
       intent: plan.intent,
       status: "executed",
-      resultSummary: executed.summary,
+      resultSummary: reply,
       plan
     });
     return {
@@ -218,7 +221,7 @@ export async function handleUserCommand(config: AppConfig, rawBody: unknown): Pr
       requiresConfirmation: false,
       plan,
       result: executed.data,
-      message: executed.summary
+      message: reply
     };
   } catch (error) {
     createCommandHistory({
@@ -239,6 +242,7 @@ export function getCommandHistoryList(limit = 30) {
     intent: item.intent,
     status: item.status,
     resultSummary: item.resultSummary,
+    reply: item.resultSummary,
     createdAt: item.createdAt
   }));
 }

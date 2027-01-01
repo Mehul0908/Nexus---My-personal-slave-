@@ -123,7 +123,8 @@ export function classifyCommandHeuristic(input: string, timeZone: string, now = 
     return plan("SYSTEM_STATUS", {}, "Show current service status, including recent errors.", "system_status");
   }
   if (/\bsummar(y|ize|ise)\b/.test(lowered) && /\b(e-?mails?|inbox)\b/.test(lowered)) {
-    return plan("EMAIL_SUMMARY", { filter: /\btoday\b/.test(lowered) ? "today" : "recent" }, "Summarize stored emails.", "summarize_emails");
+    const filter = /\btoday\b/.test(lowered) ? "today" : /\bunread\b/.test(lowered) ? "unread" : "recent";
+    return plan("EMAIL_SUMMARY", { filter }, "Summarize stored emails.", "summarize_emails");
   }
   if (/\b(follow[- ]?ups?|waiting for (a )?reply|unanswered sent)\b/.test(lowered)) {
     return plan("FOLLOWUP_LIST", {}, "Show emails waiting for a reply.", "list_followups");
