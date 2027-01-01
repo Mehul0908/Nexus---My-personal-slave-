@@ -107,7 +107,11 @@ npm run control
 
 On the dashboard, **Pause** stops automatic mail checks, **Start / Resume** turns them back on, and **Stop** shuts the service down. The status banner shows what the service is doing right now.
 
-Use it to check mail, review classified emails, generate the daily summary, add reminders and calendar events, score job matches, draft cover letters/resumes, preview-fill application forms, and approve or reject drafts. It is localhost-only.
+Use it to check mail, review classified emails, generate the daily summary, add reminders and calendar events, score job matches, draft cover letters/resumes, preview-fill application forms, and approve or reject drafts.
+
+The Growth page gives one DSA question and one system design question each day. Set easy, medium, or hard for each track. Mark both done to keep the streak. Days follow `Asia/Kolkata`.
+
+The dashboard asks for `DASHBOARD_PIN` before any mail, jobs, or tasks are shown. Phone access over the internet uses a Cloudflare HTTPS tunnel to this laptop. The laptop and NEXUS must stay on. The control page on port `8786` stays localhost-only.
 
 The local API also accepts natural-language commands. `POST /command` with `{ "input": "Show my important emails." }` runs a read immediately. Write commands such as reminders return `needs_confirmation` until you send `{ "commandId": "...", "confirm": true }`. `GET /commands/history` lists recent commands. Sending email or submitting a job application still requires the existing approval endpoints.
 
@@ -141,7 +145,8 @@ npm run control
 - Sending is blocked unless you run `npm run approve -- <id>`
 - `ALLOW_GMAIL_SEND=false` by default, so approval still will not send until you enable it
 - Job form submit is blocked unless you approve it and set `ALLOW_JOB_SUBMIT=true`
-- Local API and n8n bind to `127.0.0.1` only
+- n8n and the start/stop control page bind to `127.0.0.1` only
+- Dashboard LAN access requires a PIN and accepts only private Wi-Fi addresses
 - AI cannot run arbitrary shell commands
 
 To allow approved sends later:

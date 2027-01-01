@@ -18,6 +18,13 @@ import { getLogger } from "../utils/logger.js";
 import { getGroqUsageSnapshot } from "../integrations/groq/rate-limiter.js";
 import { isMailboxReady } from "../integrations/gmail/factory.js";
 import { DASHBOARD_HTML } from "./dashboard.js";
+import {
+  LOGIN_HTML,
+  createLoginGuard,
+  isLoopbackAddress,
+  isPrivateLanAddress,
+  pinsMatch
+} from "./dashboard-auth.js";
 import { readJsonBody } from "./http-body.js";
 import { loadProfile, saveProfile, type UserProfile } from "../services/profile.js";
 import { generateDailySummary, readTodaySummary } from "../services/daily-summary.js";
@@ -72,6 +79,7 @@ import { previewAndFillForm } from "../modules/jobs/apply.js";
 import { createApproval } from "../database/repositories.js";
 import { runProductivityCycle } from "../workflows/productivity-cycle.js";
 import { getJobHuntSnapshot, markHuntJobApplied, runJobHunt, saveHuntJobForTracking } from "../services/job-hunter-service.js";
+import { completeGrowthTrack, getGrowthSnapshot, saveGrowthNotes, updateGrowthSettings } from "../services/growth-service.js";
 import { syncGoogleCalendarIcs } from "../services/calendar.js";
 import { getRuntimeStatus, setPaused } from "../services/runtime-status.js";
 import { commandErrorResponse, getCommandHistoryList, handleUserCommand } from "../commands/service.js";
@@ -126,9 +134,27 @@ function parseCookies(header: string | undefined): Record<string, string> {
   return cookies;
 }
 
+function clientAddress(req: http.IncomingMessage): string {
+  return req.socket.remoteAddress ?? "";
+}
+
 function isLoopback(req: http.IncomingMessage): boolean {
-  const address = req.socket.remoteAddress ?? "";
-  return address === "127.0.0.1" || address === "::1" || address === "::ffff:127.0.0.1";
+  return isLoopbackAddress(clientAddress(req));
+}
+
+function sessionCookie(sessionId: string): string {
+  return `${SESSION_COOKIE}=${sessionId}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000`;
+}
+
+function clearSessionCookie(): string {
+  return `${SESSION_COOKIE}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0`;
+}
+
+function requestAllowed(config: AppConfig, req: http.IncomingMessage): boolean {
+  if (isLoopback(req)) {
+    return true;
+  }
+  return config.localApi.lanAccess && isPrivateLanAddress(clientAddress(req));
 }
 
 export function startLocalApi(
@@ -137,6 +163,8 @@ export function startLocalApi(
   options?: { onStop?: () => void }
 ): http.Server {
   const sessions = new Set<string>();
+  const loginGuard = createLoginGuard();
+  const pinRequired = Boolean(config.localApi.pin);
 
   const server = http.createServer(async (req, res) => {
     const sendJson = (status: number, body: unknown) => {
@@ -145,7 +173,7 @@ export function startLocalApi(
     };
 
     try {
-      if (!isLoopback(req)) {
+      if (!requestAllowed(config, req)) {
         sendJson(403, { error: "localhost_only" });
         return;
       }
@@ -153,15 +181,70 @@ export function startLocalApi(
       const url = new URL(req.url ?? "/", "http://127.0.0.1");
       const cookies = parseCookies(req.headers.cookie);
       const headerToken = req.headers["x-automation-token"];
-      const sessionOk = Boolean(cookies[SESSION_COOKIE] && sessions.has(cookies[SESSION_COOKIE]));
-      const authorized = headerToken === token || sessionOk;
+      const sessionId = cookies[SESSION_COOKIE];
+      const sessionOk = Boolean(sessionId && sessions.has(sessionId));
+      const headerTokenOk = isLoopback(req) && headerToken === token;
+      const authorized = headerTokenOk || sessionOk;
+      const ip = clientAddress(req);
+
+      if (req.method === "POST" && url.pathname === "/login") {
+        if (!pinRequired) {
+          sendJson(404, { error: "not_found" });
+          return;
+        }
+        const gate = loginGuard.check(ip);
+        if (!gate.ok) {
+          sendJson(429, { error: `Too many tries. Wait ${gate.retryAfterSec} seconds.` });
+          return;
+        }
+        const body = await readJsonBody<{ pin?: string }>(req);
+        const provided = String(body.pin ?? "").trim();
+        if (!pinsMatch(provided, config.localApi.pin)) {
+          loginGuard.fail(ip);
+          await new Promise((resolve) => setTimeout(resolve, 400));
+          sendJson(401, { error: "Wrong PIN" });
+          return;
+        }
+        loginGuard.succeed(ip);
+        const nextSession = randomUUID();
+        sessions.add(nextSession);
+        res.writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Set-Cookie": sessionCookie(nextSession),
+          "Cache-Control": "no-store"
+        });
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/logout") {
+        if (sessionId) {
+          sessions.delete(sessionId);
+        }
+        res.writeHead(200, {
+          "Content-Type": "application/json; charset=utf-8",
+          "Set-Cookie": clearSessionCookie(),
+          "Cache-Control": "no-store"
+        });
+        res.end(JSON.stringify({ ok: true }));
+        return;
+      }
 
       if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/ui")) {
-        const sessionId = randomUUID();
-        sessions.add(sessionId);
+        if (pinRequired && !sessionOk) {
+          res.writeHead(200, {
+            "Content-Type": "text/html; charset=utf-8",
+            "Cache-Control": "no-store"
+          });
+          res.end(LOGIN_HTML);
+          return;
+        }
+        const nextSession = sessionOk && sessionId ? sessionId : randomUUID();
+        sessions.add(nextSession);
         res.writeHead(200, {
           "Content-Type": "text/html; charset=utf-8",
-          "Set-Cookie": `${SESSION_COOKIE}=${sessionId}; HttpOnly; SameSite=Strict; Path=/`
+          "Set-Cookie": sessionCookie(nextSession),
+          "Cache-Control": "no-store"
         });
         res.end(DASHBOARD_HTML);
         return;
@@ -877,6 +960,82 @@ export function startLocalApi(
         return;
       }
 
+      if (req.method === "GET" && url.pathname === "/growth") {
+        sendJson(200, getGrowthSnapshot(config));
+        return;
+      }
+      if (req.method === "PATCH" && url.pathname === "/growth/settings") {
+        try {
+          const raw = await readJsonBody<unknown>(req);
+          const parsed = z
+            .object({
+              dsaDifficulty: z.enum(["easy", "medium", "hard"]).optional(),
+              systemDesignDifficulty: z.enum(["easy", "medium", "hard"]).optional()
+            })
+            .strict()
+            .safeParse(raw ?? {});
+          if (!parsed.success) {
+            sendJson(400, { error: "Invalid Growth settings." });
+            return;
+          }
+          sendJson(
+            200,
+            updateGrowthSettings(config, {
+              ...(parsed.data.dsaDifficulty ? { dsaDifficulty: parsed.data.dsaDifficulty } : {}),
+              ...(parsed.data.systemDesignDifficulty ? { systemDesignDifficulty: parsed.data.systemDesignDifficulty } : {})
+            })
+          );
+        } catch (error) {
+          sendJson(400, { error: error instanceof Error ? error.message : "Could not save Growth settings." });
+        }
+        return;
+      }
+      if (req.method === "POST" && url.pathname === "/growth/complete") {
+        try {
+          const raw = await readJsonBody<unknown>(req);
+          const parsed = z
+            .object({
+              track: z.enum(["dsa", "system_design"]),
+              notes: z.string().max(4000).optional()
+            })
+            .strict()
+            .safeParse(raw ?? {});
+          if (!parsed.success) {
+            sendJson(400, { error: "Invalid Growth completion." });
+            return;
+          }
+          sendJson(
+            200,
+            parsed.data.notes === undefined
+              ? completeGrowthTrack(config, parsed.data.track)
+              : completeGrowthTrack(config, parsed.data.track, parsed.data.notes)
+          );
+        } catch (error) {
+          sendJson(400, { error: error instanceof Error ? error.message : "Could not complete Growth item." });
+        }
+        return;
+      }
+      if (req.method === "POST" && url.pathname === "/growth/notes") {
+        try {
+          const raw = await readJsonBody<unknown>(req);
+          const parsed = z
+            .object({
+              track: z.enum(["dsa", "system_design"]),
+              notes: z.string().max(4000)
+            })
+            .strict()
+            .safeParse(raw ?? {});
+          if (!parsed.success) {
+            sendJson(400, { error: "Invalid Growth notes." });
+            return;
+          }
+          sendJson(200, saveGrowthNotes(config, parsed.data.track, parsed.data.notes));
+        } catch (error) {
+          sendJson(400, { error: error instanceof Error ? error.message : "Could not save Growth notes." });
+        }
+        return;
+      }
+
       sendJson(404, { error: "not_found" });
     } catch (error) {
       getLogger().error({ err: error }, "Local API error");
@@ -887,9 +1046,12 @@ export function startLocalApi(
   server.on("close", () => {
     closeActivityStreams();
   });
-  server.listen(config.localApi.port, "127.0.0.1", () => {
+  server.listen(config.localApi.port, config.localApi.bindHost, () => {
     getLogger().info(`Dashboard: http://127.0.0.1:${config.localApi.port}`);
-    getLogger().info(`Local API listening on http://127.0.0.1:${config.localApi.port}`);
+    getLogger().info(`Local API listening on http://${config.localApi.bindHost}:${config.localApi.port}`);
+    if (config.localApi.lanAccess) {
+      getLogger().info("Dashboard PIN is required. Phone access uses the HTTPS tunnel.");
+    }
   });
   return server;
 }

@@ -98,6 +98,33 @@ try {
       exit 1
     }
   }
+
+  $cloudflared = Join-Path $projectRoot "tools\cloudflared.exe"
+  $tunnelLog = Join-Path $logDir "tunnel.log"
+  $publicUrlFile = Join-Path $projectRoot "data\public-dashboard-url.txt"
+  $tunnelRunning = Get-Process -Name "cloudflared" -ErrorAction SilentlyContinue
+  if ((Test-Path $cloudflared) -and -not $tunnelRunning) {
+    Write-WatchLog "Internet tunnel was down. Starting it."
+    if (Test-Path $tunnelLog) {
+      Remove-Item $tunnelLog -Force
+    }
+    Start-Process -FilePath $cloudflared -ArgumentList @("tunnel", "--url", "http://127.0.0.1:8787", "--no-autoupdate") -WorkingDirectory $projectRoot -WindowStyle Hidden -RedirectStandardError $tunnelLog | Out-Null
+  }
+  for ($i = 0; $i -lt 20; $i++) {
+    if (Test-Path $tunnelLog) {
+      try {
+        $logText = [System.IO.File]::ReadAllText($tunnelLog)
+        $found = [regex]::Match($logText, "https://[a-z0-9-]+\.trycloudflare\.com")
+        if ($found.Success) {
+          Set-Content -Path $publicUrlFile -Value $found.Value -Encoding ascii
+          break
+        }
+      } catch {
+        # cloudflared may still be writing the log
+      }
+    }
+    Start-Sleep -Seconds 1
+  }
 } finally {
   if ($lockStream) {
     $lockStream.Close()

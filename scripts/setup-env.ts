@@ -32,8 +32,14 @@ if (!currentValue(contents, "TOKEN_ENCRYPTION_KEY")) {
 if (!currentValue(contents, "INTERNAL_API_TOKEN")) {
   contents = upsert(contents, "INTERNAL_API_TOKEN", randomBytes(24).toString("hex"));
 }
+if (!currentValue(contents, "DASHBOARD_PIN")) {
+  contents = upsert(contents, "DASHBOARD_PIN", String(10000000 + (randomBytes(4).readUInt32BE(0) % 90000000)));
+}
 if (!/^LOCAL_API_PORT=/m.test(contents)) {
   contents = upsert(contents, "LOCAL_API_PORT", "8787");
+}
+if (!/^DASHBOARD_LAN_ACCESS=/m.test(contents)) {
+  contents = upsert(contents, "DASHBOARD_LAN_ACCESS", "false");
 }
 
 fs.writeFileSync(envPath, contents.endsWith("\n") ? contents : `${contents}\n`, { encoding: "utf8" });

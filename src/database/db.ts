@@ -3,6 +3,7 @@ import {
   APPROVAL_CENTER_SCHEMA_SQL,
   BRIEFING_SCHEMA_SQL,
   FOLLOWUP_SCHEMA_SQL,
+  GROWTH_SCHEMA_SQL,
   JOB_TRACKER_SCHEMA_SQL,
   COMMAND_SCHEMA_SQL,
   EVENTS_SCHEMA_SQL,
@@ -32,6 +33,7 @@ export function openDatabase(databasePath: string): DatabaseSync {
   migrateFollowups(database);
   migrateJobTracker(database);
   migrateReminders(database);
+  migrateGrowth(database);
   const applied = database
     .prepare("SELECT name FROM schema_migrations WHERE name = ?")
     .get("001_initial") as { name: string } | undefined;
@@ -117,6 +119,15 @@ export function openDatabase(databasePath: string): DatabaseSync {
     database
       .prepare("INSERT INTO schema_migrations (id, name, applied_at) VALUES (?, ?, ?)")
       .run(9, "009_job_hunter", new Date().toISOString());
+  }
+
+  const growth = database
+    .prepare("SELECT name FROM schema_migrations WHERE name = ?")
+    .get("010_growth") as { name: string } | undefined;
+  if (!growth) {
+    database
+      .prepare("INSERT INTO schema_migrations (id, name, applied_at) VALUES (?, ?, ?)")
+      .run(10, "010_growth", new Date().toISOString());
   }
 
   getLogger().info({ databasePath }, "SQLite database ready");
@@ -220,6 +231,10 @@ function migrateFollowups(database: DatabaseSync): void {
     }
   }
   database.exec(FOLLOWUP_SCHEMA_SQL);
+}
+
+function migrateGrowth(database: DatabaseSync): void {
+  database.exec(GROWTH_SCHEMA_SQL);
 }
 
 function migrateJobTracker(database: DatabaseSync): void {

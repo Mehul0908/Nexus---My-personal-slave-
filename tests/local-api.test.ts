@@ -20,6 +20,8 @@ describe("local API", () => {
     });
     closeDatabase();
     resetConfigCache();
+    process.env.DASHBOARD_PIN = "";
+    process.env.DASHBOARD_LAN_ACCESS = "false";
   });
 
   it("rejects missing tokens and serves health on localhost", async () => {
@@ -91,5 +93,54 @@ describe("local API", () => {
       headers: { "x-automation-token": "test-token" }
     });
     expect(missing.status).toBe(404);
+  });
+
+  it("requires the dashboard PIN before showing private data", async () => {
+    process.env.NODE_ENV = "test";
+    process.env.LOCAL_API_PORT = "18794";
+    process.env.INTERNAL_API_TOKEN = "test-token";
+    process.env.DASHBOARD_PIN = "246810";
+    process.env.DASHBOARD_LAN_ACCESS = "true";
+    const config = loadConfig({ reload: true });
+    openDatabase(path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pa-api-pin-")), "test.db"));
+    server = startLocalApi(config, "test-token");
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    const loginPage = await fetch("http://127.0.0.1:18794/");
+    expect(loginPage.status).toBe(200);
+    expect(loginPage.headers.get("set-cookie")).toBeNull();
+    const loginHtml = await loginPage.text();
+    expect(loginHtml).toContain("NEXUS PIN");
+    expect(loginHtml).not.toContain("What NEXUS does");
+
+    const blocked = await fetch("http://127.0.0.1:18794/health");
+    expect(blocked.status).toBe(401);
+
+    const wrong = await fetch("http://127.0.0.1:18794/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ pin: "000000" })
+    });
+    expect(wrong.status).toBe(401);
+
+    const login = await fetch("http://127.0.0.1:18794/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ pin: "246810" })
+    });
+    expect(login.status).toBe(200);
+    const cookie = login.headers.get("set-cookie") ?? "";
+    expect(cookie).toContain("pa_session=");
+
+    const dashboard = await fetch("http://127.0.0.1:18794/", {
+      headers: { cookie: cookie.split(";")[0] ?? "" }
+    });
+    const html = await dashboard.text();
+    expect(html).toContain("What NEXUS does");
+
+    const health = await fetch("http://127.0.0.1:18794/health", {
+      headers: { cookie: cookie.split(";")[0] ?? "" }
+    });
+    expect(health.status).toBe(200);
   });
 });

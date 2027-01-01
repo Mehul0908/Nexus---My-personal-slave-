@@ -303,7 +303,7 @@ describe("email follow-up intelligence", () => {
     expect(html).toContain("Follow-ups");
     const script = html.match(/<script>([\s\S]*)<\/script>/)?.[1] ?? "";
     expect(() => new vm.Script(script)).not.toThrow();
-    expect(DASHBOARD_HTML).toContain("Scan sent mail");
+    expect(DASHBOARD_HTML).toContain("Mail waiting for a reply");
     saveFollowupSettings({ firstDays: 2, dayMode: "calendar" });
     upsertEmail({
       gmailId: "inbox-keep",

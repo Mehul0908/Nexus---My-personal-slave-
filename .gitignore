@@ -3,6 +3,9 @@
 .env.local
 .env.*.local
 
+# Downloaded tunnel binary
+tools/cloudflared.exe
+
 # Dependencies and build
 node_modules/
 dist/

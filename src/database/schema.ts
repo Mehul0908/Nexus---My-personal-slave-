@@ -342,3 +342,30 @@ CREATE INDEX IF NOT EXISTS idx_job_activity_job ON job_activity(job_id, created_
 CREATE UNIQUE INDEX IF NOT EXISTS idx_job_suggestions_unique ON job_status_suggestions(job_id, email_id, event_type);
 CREATE INDEX IF NOT EXISTS idx_job_suggestions_status ON job_status_suggestions(status, created_at);
 `;
+
+export const GROWTH_SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS growth_settings (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  dsa_difficulty TEXT NOT NULL,
+  system_design_difficulty TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS growth_days (
+  day_key TEXT PRIMARY KEY,
+  dsa_question_id TEXT NOT NULL,
+  dsa_difficulty TEXT NOT NULL,
+  dsa_status TEXT NOT NULL,
+  dsa_notes TEXT,
+  dsa_completed_at TEXT,
+  system_design_question_id TEXT NOT NULL,
+  system_design_difficulty TEXT NOT NULL,
+  system_design_status TEXT NOT NULL,
+  system_design_notes TEXT,
+  system_design_completed_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_growth_days_updated ON growth_days(updated_at);
+`;

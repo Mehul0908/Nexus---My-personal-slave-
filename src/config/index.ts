@@ -49,6 +49,11 @@ const envSchema = z.object({
   INTERNAL_API_TOKEN: z.string().optional().default(""),
   LOCAL_API_PORT: z.coerce.number().int().positive().default(8787),
   CONTROL_PORT: z.coerce.number().int().positive().default(8786),
+  DASHBOARD_PIN: z.string().optional().default(""),
+  DASHBOARD_LAN_ACCESS: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
   JOB_HUNT_INTERVAL_MINUTES: z.coerce.number().int().positive().max(59).default(5),
   JOB_HUNT_MAX_AGE_HOURS: z.coerce.number().int().positive().max(168).default(48),
   JOB_HUNT_MIN_SCORE: z.coerce.number().int().min(0).max(100).default(35)
@@ -102,6 +107,9 @@ export type AppConfig = {
   localApi: {
     token: string;
     port: number;
+    pin: string;
+    lanAccess: boolean;
+    bindHost: "127.0.0.1" | "0.0.0.0";
   };
   controlPort: number;
   databasePath: string;
@@ -144,6 +152,14 @@ export function loadConfig(options?: { reload?: boolean; envPath?: string }): Ap
   const host = env.N8N_HOST;
   if (host !== "127.0.0.1" && host !== "localhost" && host !== "::1") {
     throw new ConfigError("n8n must bind to localhost only. Set N8N_HOST=127.0.0.1");
+  }
+
+  const dashboardPin = env.DASHBOARD_PIN.trim();
+  if (dashboardPin && dashboardPin.length < 6) {
+    throw new ConfigError("DASHBOARD_PIN must be at least 6 characters");
+  }
+  if (env.DASHBOARD_LAN_ACCESS && dashboardPin.length < 6) {
+    throw new ConfigError("DASHBOARD_LAN_ACCESS needs DASHBOARD_PIN of at least 6 characters");
   }
 
   cached = {
@@ -195,7 +211,10 @@ export function loadConfig(options?: { reload?: boolean; envPath?: string }): Ap
     },
     localApi: {
       token: env.INTERNAL_API_TOKEN,
-      port: env.LOCAL_API_PORT
+      port: env.LOCAL_API_PORT,
+      pin: dashboardPin,
+      lanAccess: env.DASHBOARD_LAN_ACCESS,
+      bindHost: env.DASHBOARD_LAN_ACCESS ? "0.0.0.0" : "127.0.0.1"
     },
     controlPort: env.CONTROL_PORT,
     databasePath: path.join(dataDir, "automation.db"),
