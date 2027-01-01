@@ -16,6 +16,18 @@ export const JOB_STATUSES = [
 
 export type JobStatus = (typeof JOB_STATUSES)[number];
 
+const HUNT_INBOX_SOURCES = new Set(["linkedin-alert", "naukri-alert", "remotive", "jobicy", "remoteok"]);
+
+export function isHuntInboxJob(job: { status: string; source?: string | null }): boolean {
+  return job.status === "SAVED" && Boolean(job.source && HUNT_INBOX_SOURCES.has(job.source));
+}
+
+export function isTrackedJob(job: { status: string; source?: string | null }): boolean {
+  if (job.status !== "SAVED") return true;
+  const source = job.source ?? "manual";
+  return source === "manual";
+}
+
 export interface JobActivityRecord {
   id: string;
   jobId: string;

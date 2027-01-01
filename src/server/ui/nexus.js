@@ -78,7 +78,8 @@ const state = {
   taskDate: "",
   taskTime: "09:00",
   taskError: "",
-  jobView: "kanban",
+  jobView: "table",
+  jobFilter: "active",
   calView: "month",
   calCursor: new Date(),
   emailFilter: "inbox",
@@ -634,7 +635,7 @@ function renderTasks() {
   const dueLabel = Number.isNaN(due.getTime()) ? "Pick a valid date and time." : when(due.toISOString());
   if (!state.taskDate) state.taskDate = addIstDays(istYmd(), 1);
   return `
-    <div class="page-head"><div class="page-kicker">Tasks</div><h1>Tasks</h1><p>Write what you need to do, pick when you want a reminder, then press Enter. NEXUS will notify you at that time.</p></div>
+    <div class="page-head"><div class="page-kicker">Tasks</div><h1>Tasks</h1><p>Write what you need to do, pick when you want a reminder, then press Enter. If a task stays unfinished for 24 hours, NEXUS emails you. Delete removes a task you no longer need.</p></div>
     <section class="panel task-create">
       <div class="task-create-main">
         <input class="field" id="taskTitle" placeholder="What do you need to do?" value="${esc(state.taskDraft)}" autocomplete="off" />
@@ -654,10 +655,10 @@ function renderTasks() {
       <input class="field" id="taskQuery" value="${esc(state.taskQuery)}" placeholder="Search tasks" />
     </div>
     ${state.taskView === "kanban" ? `<div class="kanban">
-      <div class="kanban-col"><h3>PENDING</h3>${pending.map((item) => `<button class="btn kanban-card" data-task="${esc(item.id)}">${esc(item.title)}<div class="muted">${esc(when(item.dueAt))}</div></button>`).join("") || empty("None")}</div>
-      <div class="kanban-col"><h3>DONE</h3>${done.map((item) => `<button class="btn kanban-card" data-task="${esc(item.id)}">${esc(item.title)}</button>`).join("") || empty("None")}</div>
+      <div class="kanban-col"><h3>PENDING</h3>${pending.map((item) => `<div class="kanban-task"><button class="btn kanban-card" data-task="${esc(item.id)}">${esc(item.title)}<div class="muted">${esc(when(item.dueAt))}</div></button><button class="btn danger" data-delete-task="${esc(item.id)}">Delete</button></div>`).join("") || empty("None")}</div>
+      <div class="kanban-col"><h3>DONE</h3>${done.map((item) => `<div class="kanban-task"><button class="btn kanban-card" data-task="${esc(item.id)}">${esc(item.title)}</button><button class="btn danger" data-delete-task="${esc(item.id)}">Delete</button></div>`).join("") || empty("None")}</div>
     </div>` : `<section class="panel table-wrap"><table><thead><tr><th>Task</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>
-      ${items.map((item) => `<tr><td><button class="btn ghost" data-task="${esc(item.id)}">${esc(item.title)}</button><div class="muted">${esc(item.notes || "")}</div></td><td>${esc(when(item.dueAt))}</td><td>${pill(item.status)}</td><td>${item.status === "pending" ? `<button class="btn" data-done="${esc(item.id)}">Done</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="4">${empty("No tasks yet. Add one above.")}</td></tr>`}
+      ${items.map((item) => `<tr><td><button class="btn ghost" data-task="${esc(item.id)}">${esc(item.title)}</button><div class="muted">${esc(item.notes || "")}</div></td><td>${esc(when(item.dueAt))}</td><td>${pill(item.status)}</td><td class="row">${item.status === "pending" ? `<button class="btn" data-done="${esc(item.id)}">Done</button>` : ""}<button class="btn danger" data-delete-task="${esc(item.id)}">Delete</button></td></tr>`).join("") || `<tr><td colspan="4">${empty("No tasks yet. Add one above.")}</td></tr>`}
     </tbody></table></section>`}`;
 }
 
@@ -784,7 +785,24 @@ function renderFollowups() {
 
 function jobItems() {
   const q = (state.jobQuery || ($("globalSearch") && $("globalSearch").value) || "").toLowerCase();
-  return trackerJobs().filter((job) => !q || `${job.title} ${job.company || ""} ${job.notes || ""}`.toLowerCase().includes(q));
+  const filter = state.jobFilter || "active";
+  return trackerJobs().filter((job) => {
+    if (filter === "active" && ["REJECTED", "WITHDRAWN", "GHOSTED", "OFFER"].includes(job.status)) return false;
+    if (filter === "applied" && job.status !== "APPLIED") return false;
+    if (filter === "interview" && !["ASSESSMENT", "INTERVIEW"].includes(job.status)) return false;
+    if (filter === "closed" && !["REJECTED", "WITHDRAWN", "GHOSTED", "OFFER"].includes(job.status)) return false;
+    return !q || `${job.title} ${job.company || ""} ${job.notes || ""} ${job.nextAction || ""}`.toLowerCase().includes(q);
+  });
+}
+
+function daysSince(value) {
+  if (!value) return "";
+  const ms = Date.now() - new Date(value).getTime();
+  if (!Number.isFinite(ms) || ms < 0) return "";
+  const days = Math.floor(ms / 86400000);
+  if (days <= 0) return "today";
+  if (days === 1) return "1 day ago";
+  return days + " days ago";
 }
 
 function huntJobs() { return (state.data.hunt && state.data.hunt.jobs) || []; }
@@ -814,7 +832,7 @@ function renderHunt() {
   const hunt = state.data.hunt || { jobs: [], lastRunAt: null, intervalMinutes: 5, maxAgeHours: 48 };
   const jobs = huntJobs();
   return `
-    <div class="page-head"><div class="page-kicker">Latest jobs</div><h1>Latest jobs for you</h1><p>NEXUS looks for new jobs every ${esc(hunt.intervalMinutes || 5)} minutes from your alert emails and public boards. Only posts from the last ${esc(hunt.maxAgeHours || 48)} hours stay here. Open the job and apply yourself.</p></div>
+    <div class="page-head"><div class="page-kicker">Latest jobs</div><h1>Latest jobs for you</h1><p>NEXUS looks for new jobs every ${esc(hunt.intervalMinutes || 5)} minutes from your alert emails and public boards. Only posts from the last ${esc(hunt.maxAgeHours || 48)} hours stay here. Open and apply yourself. After you click Apply, the job leaves this list and moves to the tracker as Applied.</p></div>
     <div class="metric-rail">
       ${metric("Ready to review", jobs.length, "Fresh jobs waiting for you")}
       ${metric("Last check", hunt.lastRunAt ? when(hunt.lastRunAt) : "Not yet")}
@@ -829,7 +847,7 @@ function renderHunt() {
         <strong>${esc(job.title)}</strong>
         <div class="muted">${esc(job.company || "")}${job.location ? " · " + esc(job.location) : ""} · ${esc(ageLabel(job.ageMinutes, job.source))} · ${esc(sourceLabel(job.source))}</div>
         <div class="row">
-          ${job.applyUrl ? `<a class="btn primary" href="${esc(job.applyUrl)}" target="_blank" rel="noopener noreferrer">Open and apply</a>` : `<span class="muted">No apply link</span>`}
+          ${job.applyUrl ? `<button class="btn primary" data-hunt-apply="${esc(job.id)}" data-apply-url="${esc(job.applyUrl)}">Open and apply</button>` : `<button class="btn primary" data-hunt-apply="${esc(job.id)}">Mark applied</button>`}
           <button class="btn" data-hunt-track="${esc(job.id)}">Save to tracker</button>
         </div>
       </div></div>`).join("") || empty("No fresh jobs yet. Click Find jobs now.")}
@@ -840,33 +858,39 @@ function renderHunt() {
 function renderJobs() {
   const tracker = state.data.tracker || { jobs: [], stats: {}, statuses: [], suggestions: [] };
   const analytics = (state.data.trackerAnalytics && state.data.trackerAnalytics.analytics) || {};
-  const scored = (state.data.jobs && state.data.jobs.jobs) || [];
   const statuses = tracker.statuses || ["SAVED", "PREPARING", "APPLIED", "ASSESSMENT", "INTERVIEW", "OFFER", "REJECTED", "WITHDRAWN", "GHOSTED"];
   const jobs = jobItems();
-  const selected = jobs.find((job) => job.id === state.selectedJob) || (state.jobDetail && state.jobDetail.job) || null;
-  const interviews = calendarEvents().filter((event) => /interview|assessment/i.test(event.title));
-  const deadlines = jobs.filter((job) => job.deadlineAt);
+  const selected = trackerJobs().find((job) => job.id === state.selectedJob) || (state.jobDetail && state.jobDetail.job) || null;
+  const suggestions = tracker.suggestions || [];
+  const filters = [["active", "In progress"], ["applied", "Applied"], ["interview", "Interview"], ["closed", "Closed"], ["all", "All"]];
+  const pipeline = ["PREPARING", "APPLIED", "ASSESSMENT", "INTERVIEW", "OFFER", "REJECTED"];
   return `
-    <div class="page-head"><div class="page-kicker">Job tracker</div><h1>Jobs you are tracking</h1><p>Save a job here after you find it. Update the status as you apply, interview, or hear back. NEXUS will not submit an application unless you approve that.</p></div>
+    <div class="page-head"><div class="page-kicker">Job tracker</div><h1>Jobs you are tracking</h1><p>Jobs you applied to, or saved from Latest jobs, stay here. Update the status when you hear back. NEXUS can also pick up interview or rejection mail after you click Update from Gmail.</p></div>
     <div class="metric-rail">
-      ${metric("Total", tracker.stats.total || jobs.length)}
-      ${metric("In progress", tracker.stats.inProgress || 0)}
+      ${metric("Tracked", tracker.stats.total || 0)}
+      ${metric("Applied", (tracker.jobs || []).filter((job) => job.status === "APPLIED").length)}
       ${metric("Interviews", tracker.stats.interviews || 0)}
       ${metric("Offers", tracker.stats.offers || 0)}
       ${metric("Rejections", tracker.stats.rejections || 0)}
-      ${metric("Deadlines", tracker.stats.upcomingDeadlines || 0)}
+      ${metric("Saved", (tracker.jobs || []).filter((job) => job.status === "PREPARING" || job.status === "SAVED").length, "Saved, not applied yet")}
     </div>
-    <div class="muted">Application-to-interview: ${analytics.missing && analytics.missing.applicationToInterview ? "n/a" : analytics.applicationToInterview} · Response rate: ${analytics.missing && analytics.missing.responseRate ? "n/a" : analytics.responseRate}</div>
+    <div class="muted">Interview rate: ${analytics.missing && analytics.missing.applicationToInterview ? "n/a" : analytics.applicationToInterview} · Reply rate: ${analytics.missing && analytics.missing.responseRate ? "n/a" : analytics.responseRate}</div>
+    ${suggestions.length ? `<section class="panel"><h2>Mail updates to confirm</h2>${suggestions.map((item) => `<div class="feed-item"><div><strong>${esc(item.jobTitle || "Job")}</strong><div class="muted">${esc(statusLabel(item.suggestedStatus))} · ${esc(item.reason || "")}</div></div><div class="row"><button class="btn primary" data-job-suggest="${esc(item.id)}" data-suggest-action="confirm">Confirm</button><button class="btn" data-job-suggest="${esc(item.id)}" data-suggest-action="dismiss">Ignore</button></div></div>`).join("")}</section>` : ""}
     <div class="row">
       <button class="btn" data-action="tracker-sync">Update from Gmail</button>
-      <button class="btn ${state.jobView === "kanban" ? "primary" : ""}" data-job-view="kanban">Kanban</button>
-      <button class="btn ${state.jobView === "table" ? "primary" : ""}" data-job-view="table">Table</button>
-      <button class="btn" data-action="new-job">New application</button>
+      <button class="btn ${state.jobView === "table" ? "primary" : ""}" data-job-view="table">List</button>
+      <button class="btn ${state.jobView === "kanban" ? "primary" : ""}" data-job-view="kanban">Board</button>
+      <button class="btn" data-action="new-job">Add a job</button>
+      <button class="btn" data-nav="hunt">Open latest jobs</button>
       <input class="field" id="jobQuery" value="${esc(state.jobQuery)}" placeholder="Search company, role, notes" />
     </div>
-    ${state.jobView === "kanban" ? `<div class="kanban">${statuses.map((status) => `<div class="kanban-col"><h3>${status}</h3>${jobs.filter((job) => job.status === status).map((job) => `<button class="btn kanban-card" data-tracker-open="${esc(job.id)}">${esc(job.title)}<div class="muted">${esc(job.company || "")} · ${esc(job.priority || "")}</div></button>`).join("") || '<div class="muted">None</div>'}</div>`).join("")}</div>` : `<section class="panel table-wrap"><table><thead><tr><th>Role</th><th>Company</th><th>Status</th><th>Priority</th><th>Deadline</th></tr></thead><tbody>${jobs.map((job) => `<tr><td><button class="btn ghost" data-tracker-open="${esc(job.id)}">${esc(job.title)}</button></td><td>${esc(job.company || "")}</td><td>${pill(job.status)}</td><td>${esc(job.priority || "")}</td><td>${esc(job.deadlineAt ? when(job.deadlineAt) : "—")}</td></tr>`).join("") || `<tr><td colspan="5">${empty("No applications yet.")}</td></tr>`}</tbody></table></section>`}
+    <div class="row">${filters.map(([id, label]) => `<button class="btn ${state.jobFilter === id ? "primary" : ""}" data-job-filter="${id}">${label}</button>`).join("")}</div>
+    ${state.jobView === "kanban" ? `<div class="kanban">${pipeline.map((status) => `<div class="kanban-col"><h3>${esc(statusLabel(status))}</h3>${jobs.filter((job) => job.status === status).map((job) => `<button class="btn kanban-card" data-tracker-open="${esc(job.id)}">${esc(job.title)}<div class="muted">${esc(job.company || "Company unknown")}${job.appliedAt ? " · " + esc(daysSince(job.appliedAt)) : ""}</div></button>`).join("") || '<div class="muted">None</div>'}</div>`).join("")}</div>` : `<section class="panel table-wrap"><table><thead><tr><th>Role</th><th>Company</th><th>Status</th><th>Applied</th><th>Next step</th></tr></thead><tbody>${jobs.map((job) => `<tr><td><button class="btn ghost" data-tracker-open="${esc(job.id)}">${esc(job.title)}</button></td><td>${esc(job.company || "—")}</td><td>${pill(job.status)}</td><td>${esc(job.appliedAt ? daysSince(job.appliedAt) : "Not yet")}</td><td>${esc(job.nextAction || (job.status === "APPLIED" ? "Check for a reply" : "Update status"))}</td></tr>`).join("") || `<tr><td colspan="5">${empty("No tracked jobs yet. Open Latest jobs, then click Apply or Save to tracker.")}</td></tr>`}</tbody></table></section>`}
     <div class="layout-2">
       <section class="panel stack">
+        <h2>${selected ? esc(selected.title) : "Add or edit a job"}</h2>
+        ${selected ? `<div class="muted">${esc(selected.company || "Company unknown")} · ${pill(selected.status)}${selected.appliedAt ? " · applied " + esc(daysSince(selected.appliedAt)) : ""}</div>` : `<p class="muted">Select a tracked job, or add one you applied to yourself.</p>`}
+        ${selected ? `<div class="row">${["APPLIED", "ASSESSMENT", "INTERVIEW", "OFFER", "REJECTED", "GHOSTED"].map((status) => `<button class="btn ${selected.status === status ? "primary" : ""}" data-job-status="${status}">${esc(statusLabel(status))}</button>`).join("")}</div>` : ""}
         <input class="field" id="trackerTitle" placeholder="Job title" value="${esc(selected ? selected.title : "")}" />
         <input class="field" id="trackerCompany" placeholder="Company" value="${esc(selected ? selected.company || "" : "")}" />
         <input class="field" id="trackerUrl" placeholder="Job URL" value="${esc(selected ? selected.url || "" : "")}" />
@@ -874,33 +898,24 @@ function renderJobs() {
         <input class="field" id="trackerDeadline" placeholder="Deadline, if you know it" value="${esc(selected ? selected.deadlineAt || "" : "")}" />
         <input class="field" id="trackerRecruiter" placeholder="Recruiter name" value="${esc(selected ? selected.recruiterName || "" : "")}" />
         <input class="field" id="trackerRecruiterEmail" placeholder="Recruiter email" value="${esc(selected ? selected.recruiterEmail || "" : "")}" />
-        <input class="field" id="applyUrl" placeholder="Application form URL" />
         <select id="trackerPriority">${["high", "medium", "low"].map((item) => `<option ${selected && selected.priority === item ? "selected" : ""}>${item}</option>`).join("")}</select>
-        <select id="trackerStatus">${statuses.map((status) => `<option ${selected && selected.status === status ? "selected" : ""}>${status}</option>`).join("")}</select>
+        <select id="trackerStatus">${statuses.map((status) => `<option value="${status}" ${selected && selected.status === status ? "selected" : ""}>${esc(statusLabel(status))}</option>`).join("")}</select>
         <textarea id="trackerNotes" placeholder="Notes">${esc(selected ? selected.notes || "" : "")}</textarea>
         <div class="row">
-          <button class="btn primary" data-action="save-job">Save application</button>
+          ${selected && selected.url ? `<a class="btn" href="${esc(selected.url)}" target="_blank" rel="noopener noreferrer">Open job</a>` : ""}
+          <button class="btn primary" data-action="save-job">Save</button>
           <button class="btn" data-action="job-status">Update status</button>
           <button class="btn" data-action="job-note">Add note</button>
           <button class="btn" data-action="job-followup">Follow-up draft</button>
+          ${selected ? `<button class="btn" data-cover="${esc(selected.id)}">Cover letter</button><button class="btn" data-resume="${esc(selected.id)}">Resume draft</button>` : ""}
           <button class="btn danger" data-action="job-delete">Delete</button>
         </div>
       </section>
       <section class="panel">
-        <h2>Match scores</h2>
-        ${scored.map((job) => `<div class="feed-item"><span>${esc(job.score ?? 0)}%</span><div><strong>${esc(job.title)}</strong><div class="row">
-          <button class="btn" data-cover="${esc(job.id)}">Cover letter</button>
-          <button class="btn" data-resume="${esc(job.id)}">Resume draft</button>
-          <button class="btn" data-apply="${esc(job.id)}">Prepare apply form</button>
-        </div></div></div>`).join("") || empty("No scored jobs yet.")}
-        <h2>Interview calendar</h2>
-        ${interviews.map((event) => `<div class="muted">${esc(event.title)} · ${esc(when(event.startsAt))}</div>`).join("") || empty("No interview events stored.")}
-        <h2>Deadlines</h2>
-        ${deadlines.map((job) => `<div class="muted">${esc(job.title)} · ${esc(when(job.deadlineAt))}</div>`).join("") || empty("No deadlines stored.")}
+        <h2>History</h2>
+        <div class="stack">${((state.jobDetail && state.jobDetail.activity) || []).map((item) => `<div class="muted">${esc(when(item.createdAt))} · ${esc(item.title)}${item.details ? " · " + esc(item.details) : ""}</div>`).join("") || empty(selected ? "No history yet." : "Select a job to see what happened.")}</div>
         <pre class="brief-block muted" id="jobDocBox">Cover letter and resume drafts appear here.</pre>
-        <pre class="brief-block muted" id="trackerActivity">${esc((state.jobDetail && state.jobDetail.activity || []).map((item) => item.createdAt + " · " + item.title).join("\n") || "Select an application to view history.")}</pre>
         ${selected && selected.coverLetter ? `<h2>Stored cover letter</h2><pre class="brief-block muted">${esc(selected.coverLetter)}</pre>` : ""}
-        ${selected && selected.resumeVersion ? `<div class="muted">Resume version: ${esc(selected.resumeVersion)}</div>` : ""}
       </section>
     </div>`;
 }
@@ -1385,7 +1400,7 @@ function openTask(id) {
   const item = reminders().find((row) => row.id === id);
   if (!item) return;
   state.selectedTask = id;
-  openDrawer(`<h2>${esc(item.title)}</h2><p class="muted">${esc(item.status)} · ${esc(when(item.dueAt))}</p><p>${esc(item.notes || "No notes stored.")}</p>${item.relatedId ? `<p class="muted">Related record: ${esc(item.relatedId)}</p>` : ""}${item.status === "pending" ? `<button class="btn" data-done="${esc(item.id)}">Mark done</button>` : ""}`);
+  openDrawer(`<h2>${esc(item.title)}</h2><p class="muted">${esc(item.status)} · ${esc(when(item.dueAt))}</p><p>${esc(item.notes || "No notes stored.")}</p>${item.relatedId ? `<p class="muted">Related record: ${esc(item.relatedId)}</p>` : ""}<div class="row">${item.status === "pending" ? `<button class="btn" data-done="${esc(item.id)}">Mark done</button>` : ""}<button class="btn danger" data-delete-task="${esc(item.id)}">Delete</button></div>`);
 }
 
 function bindCanvas() {
@@ -1437,7 +1452,7 @@ function bindCanvas() {
 }
 
 document.addEventListener("click", async (event) => {
-  const target = event.target.closest("[data-nav],[data-action],[data-email],[data-email-filter],[data-followup-filter],[data-followup-view],[data-followup-draft],[data-followup-snooze],[data-followup-dismiss],[data-tracker-open],[data-hunt-track],[data-job-view],[data-task-view],[data-task-when],[data-cal-view],[data-done],[data-approve],[data-reject],[data-cover],[data-resume],[data-apply],[data-event],[data-approval],[data-note],[data-command],[data-workflow],[data-canvas],[data-palette],[data-example],[data-draft],[data-task],[data-cal-event],[data-analytics-range],#paletteBtn,#themeBtn,#collapseBtn,#mobileNavBtn,#notifyBtn,#sidebarScrim");
+  const target = event.target.closest("[data-nav],[data-action],[data-email],[data-email-filter],[data-followup-filter],[data-followup-view],[data-followup-draft],[data-followup-snooze],[data-followup-dismiss],[data-tracker-open],[data-hunt-track],[data-hunt-apply],[data-job-view],[data-job-filter],[data-job-status],[data-job-suggest],[data-task-view],[data-task-when],[data-cal-view],[data-done],[data-delete-task],[data-approve],[data-reject],[data-cover],[data-resume],[data-apply],[data-event],[data-approval],[data-note],[data-command],[data-workflow],[data-canvas],[data-palette],[data-example],[data-draft],[data-task],[data-cal-event],[data-analytics-range],#paletteBtn,#themeBtn,#collapseBtn,#mobileNavBtn,#notifyBtn,#sidebarScrim");
   if (!target) {
     if (event.target.id === "paletteOverlay") closePalette();
     if (!$("drawer").contains(event.target) && event.target.id !== "notifyBtn") $("drawer").classList.remove("open");
@@ -1454,7 +1469,8 @@ document.addEventListener("click", async (event) => {
   if (target.dataset.draft) { state.selectedDraft = target.dataset.draft; renderPage(); return; }
   if (target.dataset.emailFilter) { state.emailFilter = target.dataset.emailFilter; renderPage(); return; }
   if (target.dataset.followupFilter) { state.followupFilter = target.dataset.followupFilter; renderPage(); return; }
-  if (target.dataset.jobView) { state.jobView = target.dataset.jobView; renderPage(); return; }
+    if (target.dataset.jobView) { state.jobView = target.dataset.jobView; renderPage(); return; }
+    if (target.dataset.jobFilter) { state.jobFilter = target.dataset.jobFilter; renderPage(); return; }
   if (target.dataset.taskView) { state.taskView = target.dataset.taskView; renderPage(); return; }
   if (target.dataset.taskWhen) {
     state.taskWhen = target.dataset.taskWhen;
@@ -1512,6 +1528,13 @@ document.addEventListener("click", async (event) => {
   }
   try {
     if (target.dataset.done) { await api("/reminders/" + target.dataset.done + "/done", { method: "POST" }); $("drawer").classList.remove("open"); await refresh(); }
+    if (target.dataset.deleteTask) {
+      if (!confirm("Delete this task?")) return;
+      await api("/reminders/" + target.dataset.deleteTask, { method: "DELETE" });
+      $("drawer").classList.remove("open");
+      toast("Task deleted");
+      await refresh();
+    }
     if (target.dataset.approve) {
       const item = ((state.data.approvals && state.data.approvals.approvals) || []).find((row) => row.id === target.dataset.approve) || {};
       const question = [item.title || "Approve this action?", item.description || "", item.why || "", item.ifApproved || "Send and submit still depend on settings."].filter(Boolean).join("\n\n");
@@ -1532,15 +1555,37 @@ document.addEventListener("click", async (event) => {
       toast("Form filled. Open Approvals to review why submit is blocked.");
       await refresh();
     }
+    if (target.dataset.huntApply) {
+      if (target.dataset.applyUrl) window.open(target.dataset.applyUrl, "_blank", "noopener,noreferrer");
+      await api("/job-hunter/" + encodeURIComponent(target.dataset.huntApply) + "/applied", { method: "POST" });
+      toast("Moved to job tracker as Applied");
+      await refresh();
+    }
     if (target.dataset.huntTrack) {
+      const detail = await api("/job-hunter/" + encodeURIComponent(target.dataset.huntTrack) + "/track", { method: "POST" });
       state.selectedJob = target.dataset.huntTrack;
-      state.jobDetail = await api("/job-tracker/" + target.dataset.huntTrack);
+      state.jobDetail = detail;
+      toast("Saved to job tracker");
+      await refresh();
       go("jobs");
     }
     if (target.dataset.trackerOpen) {
       state.selectedJob = target.dataset.trackerOpen;
       state.jobDetail = await api("/job-tracker/" + target.dataset.trackerOpen);
       renderPage();
+    }
+    if (target.dataset.jobStatus) {
+      if (!state.selectedJob) throw new Error("Select a job first");
+      await api("/job-tracker/" + state.selectedJob + "/status", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ status: target.dataset.jobStatus }) });
+      state.jobDetail = await api("/job-tracker/" + state.selectedJob);
+      toast("Status updated to " + statusLabel(target.dataset.jobStatus));
+      await refresh();
+    }
+    if (target.dataset.jobSuggest) {
+      const action = target.dataset.suggestAction === "dismiss" ? "dismiss" : "confirm";
+      await api("/job-tracker/suggestions/" + target.dataset.jobSuggest + "/" + action, { method: "POST" });
+      toast(action === "confirm" ? "Tracker updated" : "Suggestion ignored");
+      await refresh();
     }
     if (target.dataset.followupView) {
       state.selectedFollowup = target.dataset.followupView;

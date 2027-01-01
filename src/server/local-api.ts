@@ -58,6 +58,7 @@ import { isJobStatus, listJobActivity } from "../database/job-tracker-repo.js";
 import {
   completeReminder,
   createReminder,
+  deleteReminder,
   getJob,
   listJobs,
   listJobDocuments,
@@ -70,7 +71,7 @@ import { draftJobDocument } from "../modules/jobs/documents.js";
 import { previewAndFillForm } from "../modules/jobs/apply.js";
 import { createApproval } from "../database/repositories.js";
 import { runProductivityCycle } from "../workflows/productivity-cycle.js";
-import { getJobHuntSnapshot, runJobHunt } from "../services/job-hunter-service.js";
+import { getJobHuntSnapshot, markHuntJobApplied, runJobHunt, saveHuntJobForTracking } from "../services/job-hunter-service.js";
 import { syncGoogleCalendarIcs } from "../services/calendar.js";
 import { getRuntimeStatus, setPaused } from "../services/runtime-status.js";
 import { commandErrorResponse, getCommandHistoryList, handleUserCommand } from "../commands/service.js";
@@ -564,6 +565,12 @@ export function startLocalApi(
         sendJson(200, { ok: true });
         return;
       }
+      const reminderDelete = url.pathname.match(/^\/reminders\/([^/]+)$/);
+      if (req.method === "DELETE" && reminderDelete?.[1]) {
+        const deleted = deleteReminder(reminderDelete[1]);
+        sendJson(deleted ? 200 : 404, deleted ? { ok: true } : { error: "Task not found." });
+        return;
+      }
       if (req.method === "GET" && url.pathname === "/calendar") {
         sendJson(200, { events: listUpcomingEvents(30), icsConfigured: Boolean(config.calendar.icsUrl) });
         return;
@@ -731,6 +738,24 @@ export function startLocalApi(
       if (req.method === "POST" && url.pathname === "/job-hunter/scan") {
         const result = await runJobHunt(config, { pollMail: true, fetchFeeds: true, notify: true });
         sendJson(200, result);
+        return;
+      }
+      const huntApplied = url.pathname.match(/^\/job-hunter\/([^/]+)\/applied$/);
+      if (req.method === "POST" && huntApplied?.[1]) {
+        try {
+          sendJson(200, markHuntJobApplied(decodeURIComponent(huntApplied[1])));
+        } catch (error) {
+          sendTrackerError(error);
+        }
+        return;
+      }
+      const huntTrack = url.pathname.match(/^\/job-hunter\/([^/]+)\/track$/);
+      if (req.method === "POST" && huntTrack?.[1]) {
+        try {
+          sendJson(200, saveHuntJobForTracking(decodeURIComponent(huntTrack[1])));
+        } catch (error) {
+          sendTrackerError(error);
+        }
         return;
       }
       if (req.method === "GET" && url.pathname === "/profile") {

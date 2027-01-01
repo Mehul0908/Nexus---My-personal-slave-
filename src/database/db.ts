@@ -31,6 +31,7 @@ export function openDatabase(databasePath: string): DatabaseSync {
   database.exec(BRIEFING_SCHEMA_SQL);
   migrateFollowups(database);
   migrateJobTracker(database);
+  migrateReminders(database);
   const applied = database
     .prepare("SELECT name FROM schema_migrations WHERE name = ?")
     .get("001_initial") as { name: string } | undefined;
@@ -197,6 +198,12 @@ function migrateApprovalCenter(database: DatabaseSync): void {
     END
     WHERE risk_explanation IS NULL OR risk_explanation = '';
   `);
+}
+
+function migrateReminders(database: DatabaseSync): void {
+  if (!columnExists(database, "reminders", "overdue_emailed_at")) {
+    database.exec("ALTER TABLE reminders ADD COLUMN overdue_emailed_at TEXT");
+  }
 }
 
 function migrateFollowups(database: DatabaseSync): void {

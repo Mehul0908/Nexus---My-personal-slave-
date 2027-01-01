@@ -255,9 +255,9 @@ describe("job tracker crm", () => {
     expect(analytics.status).toBe(200);
     const dashboard = await fetch("http://127.0.0.1:18793/");
     const html = await dashboard.text();
-    expect(html).toContain("Job Tracker CRM");
+    expect(html).toContain("Jobs you are tracking");
     const script = html.match(/<script>([\s\S]*)<\/script>/)?.[1] ?? "";
     expect(() => new vm.Script(script)).not.toThrow();
-    expect(DASHBOARD_HTML).toContain("Sync Gmail");
+    expect(DASHBOARD_HTML).toContain("Update from Gmail");
   });
 });

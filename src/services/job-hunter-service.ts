@@ -2,6 +2,8 @@ import type { AppConfig } from "../config/index.js";
 import { getKv, hasNotificationRelatedId, listEmailsByCategory, setKv } from "../database/repositories.js";
 import { getJob, listJobs, upsertJob, type JobRecord } from "../database/productivity-repo.js";
 import { insertTrackerJob, listTrackerJobs, updateTrackerJob } from "../database/job-tracker-repo.js";
+import { changeJobStatus, getJobTrackerDetails, updateJobTracker } from "./job-tracker-service.js";
+import { AppError } from "../utils/errors.js";
 import { parseJobAlertEmail } from "../modules/jobs/alert-parser.js";
 import { fetchPublicJobFeeds, locationLooksReachable, softwareish, type FeedJob } from "../modules/jobs/feeds.js";
 import { scoreAgainstProfile } from "../modules/jobs/matcher.js";
@@ -215,6 +217,7 @@ async function storeFeedJobs(config: AppConfig, feeds: FeedJob[]): Promise<{ sto
 export function listHuntJobs(config: AppConfig, limit = 40): HuntJob[] {
   return listJobs(200)
     .filter((job) => Boolean(job.url) && job.source !== "gmail" && job.source !== "job-alert")
+    .filter((job) => job.status === "SAVED")
     .filter((job) => locationLooksReachable(job.location) && softwareish(job.title ?? ""))
     .filter((job) => isFresh(job.postedAt ?? job.discoveredAt, config.jobHunt.maxAgeHours))
     .sort((a, b) => {
@@ -321,4 +324,31 @@ export function getJobHuntSnapshot(config: AppConfig) {
     maxAgeHours: config.jobHunt.maxAgeHours,
     jobs: listHuntJobs(config)
   };
+}
+
+export function markHuntJobApplied(id: string) {
+  const job = getJob(id);
+  if (!job) {
+    throw new AppError("Job not found.", { code: "NOT_FOUND" });
+  }
+  if (job.status === "SAVED" || job.status === "PREPARING") {
+    changeJobStatus(id, "APPLIED", "manual");
+    updateJobTracker(id, {
+      appliedAt: job.appliedAt ?? new Date().toISOString(),
+      nextAction: "Check for a reply"
+    });
+  }
+  return getJobTrackerDetails(id);
+}
+
+export function saveHuntJobForTracking(id: string) {
+  const job = getJob(id);
+  if (!job) {
+    throw new AppError("Job not found.", { code: "NOT_FOUND" });
+  }
+  if (job.status === "SAVED") {
+    changeJobStatus(id, "PREPARING", "manual");
+    updateJobTracker(id, { nextAction: "Apply yourself" });
+  }
+  return getJobTrackerDetails(id);
 }

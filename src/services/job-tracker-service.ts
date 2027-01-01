@@ -13,6 +13,7 @@ import {
   insertSuggestion,
   insertTrackerJob,
   isJobStatus,
+  isTrackedJob,
   JOB_STATUSES,
   listJobActivity,
   listRecentJobActivity,
@@ -108,7 +109,8 @@ export function importDiscoveredJobs(): number {
 export function listJobTracker(query: { q?: string; status?: string; priority?: string } = {}) {
   importDiscoveredJobs();
   const needle = query.q?.trim().toLowerCase() ?? "";
-  const jobs = listTrackerJobs(500).filter((job) => {
+  const tracked = listTrackerJobs(500).filter((job) => isTrackedJob(job));
+  const jobs = tracked.filter((job) => {
     if (query.status && query.status !== "all" && job.status !== query.status) return false;
     if (query.priority && query.priority !== "all" && job.priority !== query.priority) return false;
     if (!needle) return true;
@@ -118,8 +120,20 @@ export function listJobTracker(query: { q?: string; status?: string; priority?: 
   });
   return {
     jobs,
-    stats: trackerStats(listTrackerJobs(500)),
-    suggestions: listSuggestions("pending"),
+    stats: trackerStats(tracked),
+    suggestions: listSuggestions("pending")
+      .filter((item) => {
+        const job = getJob(item.jobId);
+        return Boolean(job && isTrackedJob(job));
+      })
+      .map((item) => {
+        const job = getJob(item.jobId);
+        return {
+          ...item,
+          jobTitle: job?.title ?? "Job",
+          company: job?.company ?? null
+        };
+      }),
     recentActivity: listRecentJobActivity(20),
     statuses: JOB_STATUSES
   };
@@ -327,7 +341,7 @@ export function markJobAppliedAfterConfirmedSubmit(jobId: string, submitted: boo
 }
 
 export function getJobTrackerAnalytics() {
-  const jobs = listTrackerJobs(1000);
+  const jobs = listTrackerJobs(1000).filter((job) => isTrackedJob(job));
   const applied = jobs.filter((job) => hasReached(job, ["APPLIED", "ASSESSMENT", "INTERVIEW", "OFFER", "REJECTED", "GHOSTED"]));
   const interviewed = jobs.filter((job) => hasReached(job, ["INTERVIEW", "OFFER"]));
   const offered = jobs.filter((job) => job.status === "OFFER" || hasJobActivity(job.id, "offer_received"));

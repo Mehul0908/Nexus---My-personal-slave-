@@ -18,6 +18,7 @@ import { extractAlertJobsFromMail } from "../services/job-hunter-service.js";
 import { generateDailySummary } from "../services/daily-summary.js";
 import { syncGoogleCalendarIcs, upcomingInterviewEvents } from "../services/calendar.js";
 import { notifyUser } from "../notifications/notifier.js";
+import { remindUnfinishedTasks } from "../services/task-overdue-mail.js";
 import { getLogger } from "../utils/logger.js";
 import { recordProductivityCycle, setActivity, setIdle } from "../services/runtime-status.js";
 import {
@@ -144,6 +145,8 @@ export async function runProductivityCycle(config: AppConfig): Promise<Record<st
       markReminderNotified(reminder.id);
     }
 
+    const overdueMails = await remindUnfinishedTasks(config);
+
     const soon = upcomingInterviewEvents().filter((event) => {
       const starts = new Date(event.startsAt).getTime();
       return starts - Date.now() <= 24 * 60 * 60 * 1000;
@@ -177,7 +180,7 @@ export async function runProductivityCycle(config: AppConfig): Promise<Record<st
     recordProductivityCycle();
     safeFinishWorkflowExecution(execution?.id, "succeeded");
     setIdle();
-    return { ingested, scored, calendarSynced, dueReminders: due.length, upcomingAlerts: soon.length, summaryGenerated: Boolean(summary) };
+    return { ingested, scored, calendarSynced, dueReminders: due.length, overdueMails, upcomingAlerts: soon.length, summaryGenerated: Boolean(summary) };
   } catch (error) {
     safeFinishWorkflowExecution(execution?.id, "failed", { errorCategory: classifyErrorCategory(error) });
     throw error;

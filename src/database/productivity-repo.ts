@@ -13,6 +13,21 @@ export interface ReminderRecord {
   dueAt: string;
   status: string;
   relatedId: string | null;
+  createdAt: string;
+  overdueEmailedAt: string | null;
+}
+
+function mapReminder(row: Record<string, unknown>): ReminderRecord {
+  return {
+    id: String(row.id),
+    title: String(row.title),
+    notes: row.notes == null ? null : String(row.notes),
+    dueAt: String(row.due_at),
+    status: String(row.status),
+    relatedId: row.related_id == null ? null : String(row.related_id),
+    createdAt: String(row.created_at),
+    overdueEmailedAt: row.overdue_emailed_at == null ? null : String(row.overdue_emailed_at)
+  };
 }
 
 export interface CalendarEventRecord {
@@ -84,28 +99,49 @@ export function listReminders(status?: string): ReminderRecord[] {
       ? getDatabase().prepare("SELECT * FROM reminders WHERE status = ? ORDER BY due_at ASC").all(status)
       : getDatabase().prepare("SELECT * FROM reminders ORDER BY due_at ASC").all()
   ) as Record<string, unknown>[];
-  return rows.map((row) => ({
-    id: String(row.id),
-    title: String(row.title),
-    notes: row.notes == null ? null : String(row.notes),
-    dueAt: String(row.due_at),
-    status: String(row.status),
-    relatedId: row.related_id == null ? null : String(row.related_id)
-  }));
+  return rows.map(mapReminder);
 }
 
 export function dueReminders(now = new Date().toISOString()): ReminderRecord[] {
   const rows = getDatabase()
     .prepare("SELECT * FROM reminders WHERE status = 'pending' AND due_at <= ? AND notified_at IS NULL ORDER BY due_at ASC")
     .all(now) as Record<string, unknown>[];
-  return rows.map((row) => ({
-    id: String(row.id),
-    title: String(row.title),
-    notes: row.notes == null ? null : String(row.notes),
-    dueAt: String(row.due_at),
-    status: String(row.status),
-    relatedId: row.related_id == null ? null : String(row.related_id)
-  }));
+  return rows.map(mapReminder);
+}
+
+export function unfinishedRemindersOlderThan(cutoffIso: string): ReminderRecord[] {
+  const rows = getDatabase()
+    .prepare(
+      "SELECT * FROM reminders WHERE status = 'pending' AND created_at <= ? AND overdue_emailed_at IS NULL ORDER BY created_at ASC"
+    )
+    .all(cutoffIso) as Record<string, unknown>[];
+  return rows.map(mapReminder);
+}
+
+export function markReminderOverdueEmailed(id: string): void {
+  getDatabase().prepare("UPDATE reminders SET overdue_emailed_at = ? WHERE id = ?").run(nowIso(), id);
+}
+
+export function getReminder(id: string): ReminderRecord | undefined {
+  const row = getDatabase().prepare("SELECT * FROM reminders WHERE id = ?").get(id) as Record<string, unknown> | undefined;
+  return row ? mapReminder(row) : undefined;
+}
+
+export function deleteReminder(id: string): boolean {
+  const existing = getReminder(id);
+  if (!existing) return false;
+  getDatabase().prepare("DELETE FROM reminders WHERE id = ?").run(id);
+  safeEmitAutomationEvent({
+    eventType: "productivity.reminder.deleted",
+    category: "productivity",
+    title: "Task deleted",
+    description: existing.title,
+    status: "succeeded",
+    sourceModule: "productivity-repo",
+    relatedId: id,
+    dedupeKey: `productivity.reminder.deleted:${id}`
+  });
+  return true;
 }
 
 export function markReminderNotified(id: string): void {

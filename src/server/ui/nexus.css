@@ -363,6 +363,7 @@ tr:hover td { background: var(--elevated); }
   width: 100%;
 }
 .hunt-item:last-child { border-bottom: 0; }
+.tracker-next { color: var(--muted); font-size: 12px; }
 .hunt-score {
   font-family: var(--mono);
   color: var(--accent);
@@ -387,6 +388,8 @@ tr:hover td { background: var(--elevated); }
 .kanban-col { background: var(--elevated); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px; min-height: 180px; }
 .kanban-col h3 { margin: 0 0 8px; font-size: 10px; letter-spacing: 0.1em; color: var(--muted); }
 .kanban-card { width: 100%; text-align: left; margin-bottom: 6px; }
+.kanban-task { display: grid; gap: 4px; margin-bottom: 8px; }
+.kanban-task .btn.danger { width: 100%; }
 .empty, .error-box, .skeleton {
   border: 1px dashed var(--border);
   border-radius: var(--radius);

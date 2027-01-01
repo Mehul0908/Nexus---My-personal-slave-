@@ -7,7 +7,9 @@ import { closeDatabase, openDatabase } from "../src/database/db.js";
 import { upsertEmail } from "../src/database/repositories.js";
 import { parseJobAlertEmail, parseLinkedInAlert } from "../src/modules/jobs/alert-parser.js";
 import { locationLooksReachable, softwareish } from "../src/modules/jobs/feeds.js";
-import { extractAlertJobsFromMail, listHuntJobs } from "../src/services/job-hunter-service.js";
+import { extractAlertJobsFromMail, listHuntJobs, markHuntJobApplied, saveHuntJobForTracking } from "../src/services/job-hunter-service.js";
+import { getJob } from "../src/database/productivity-repo.js";
+import { listJobTracker } from "../src/services/job-tracker-service.js";
 
 const LINKEDIN_BODY = `Your job alert for India
 Software Development Engineer
@@ -97,5 +99,41 @@ describe("job hunter", () => {
       subject: "alert",
       body: LINKEDIN_BODY
     })).toHaveLength(2);
+  });
+
+  it("moves an applied hunt job into the tracker and hides it from latest jobs", () => {
+    const config = testConfig();
+    openDatabase(path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pa-hunt-apply-")), "test.db"));
+    upsertEmail({
+      gmailId: "imap:1:2",
+      threadId: "thr-2",
+      sender: "LinkedIn Job Alerts <jobalerts-noreply@linkedin.com>",
+      senderEmail: "jobalerts-noreply@linkedin.com",
+      subject: "Complyance Software Development Engineer",
+      receivedAt: new Date().toISOString(),
+      snippet: "Your job alert for India",
+      bodyText: LINKEDIN_BODY,
+      category: "job_opportunities",
+      importanceScore: 70,
+      summary: "Job alert",
+      requiresResponse: false,
+      classifiedBy: "heuristic"
+    });
+    extractAlertJobsFromMail(config);
+    const listed = listHuntJobs(config);
+    expect(listed).toHaveLength(2);
+    const appliedId = listed[0]?.id ?? "";
+    const savedId = listed[1]?.id ?? "";
+
+    markHuntJobApplied(appliedId);
+    saveHuntJobForTracking(savedId);
+
+    expect(listHuntJobs(config).map((job) => job.id)).toEqual([]);
+    expect(getJob(appliedId)?.status).toBe("APPLIED");
+    expect(getJob(appliedId)?.appliedAt).toBeTruthy();
+    expect(getJob(savedId)?.status).toBe("PREPARING");
+    const tracked = listJobTracker().jobs;
+    expect(tracked.some((job) => job.id === appliedId && job.status === "APPLIED")).toBe(true);
+    expect(tracked.some((job) => job.id === savedId && job.status === "PREPARING")).toBe(true);
   });
 });

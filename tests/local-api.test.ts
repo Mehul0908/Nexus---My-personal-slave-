@@ -56,4 +56,40 @@ describe("local API", () => {
     });
     expect(cookieHealth.status).toBe(200);
   });
+
+  it("deletes a task through the reminders API", async () => {
+    process.env.NODE_ENV = "test";
+    process.env.LOCAL_API_PORT = "18788";
+    process.env.INTERNAL_API_TOKEN = "test-token";
+    const config = loadConfig({ reload: true });
+    openDatabase(path.join(fs.mkdtempSync(path.join(os.tmpdir(), "pa-api-del-")), "test.db"));
+    server = startLocalApi(config, "test-token");
+    await new Promise((resolve) => setTimeout(resolve, 150));
+
+    const created = await fetch("http://127.0.0.1:18788/reminders", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-automation-token": "test-token" },
+      body: JSON.stringify({ title: "Delete me", dueAt: new Date().toISOString() })
+    });
+    expect(created.status).toBe(200);
+    const { id } = (await created.json()) as { id: string };
+
+    const deleted = await fetch(`http://127.0.0.1:18788/reminders/${id}`, {
+      method: "DELETE",
+      headers: { "x-automation-token": "test-token" }
+    });
+    expect(deleted.status).toBe(200);
+
+    const listed = await fetch("http://127.0.0.1:18788/reminders", {
+      headers: { "x-automation-token": "test-token" }
+    });
+    const body = (await listed.json()) as { reminders: Array<{ id: string }> };
+    expect(body.reminders.some((item) => item.id === id)).toBe(false);
+
+    const missing = await fetch(`http://127.0.0.1:18788/reminders/${id}`, {
+      method: "DELETE",
+      headers: { "x-automation-token": "test-token" }
+    });
+    expect(missing.status).toBe(404);
+  });
 });
